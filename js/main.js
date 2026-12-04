@@ -1001,6 +1001,12 @@ function refreshWheelBadge() {
 function wheelPick() {
   return Math.floor(Math.random() * WHEEL.length) % WHEEL.length;
 }
+// Hex-Farbe aufhellen (amt > 0) oder abdunkeln (amt < 0)
+function shadeHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => Math.round(amt > 0 ? c + (255 - c) * amt : c * (1 + amt));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
 function wheelLabel(s) {
   if (s.k === 'coins') return `<span class="coin"></span><b>${s.n}</b>`;
   if (s.k === 'none') return '<b class="ws-none">✕</b>';
@@ -1014,12 +1020,16 @@ function prizeText(s) {
 function showWheel() {
   if (wheelBusy) return;
   const seg = 360 / WHEEL.length;
-  const grad = WHEEL.map((s, i) => `${s.c} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+  // Jedes Feld mit Verlauf (hell → Farbe → dunkel), dazu goldene Trennlinien und Stifte
+  const grad = WHEEL.map((s, i) => `${shadeHex(s.c, 0.28)} ${i * seg}deg, ${s.c} ${i * seg + seg * 0.45}deg, ${shadeHex(s.c, -0.22)} ${(i + 1) * seg}deg`).join(',');
+  const lines = WHEEL.map((s, i) => `<i class="wline" style="--a:${i * seg}deg"></i><i class="wpin" style="--a:${i * seg}deg"></i>`).join('');
   const labels = WHEEL.map((s, i) => `<span class="ws" style="--a:${i * seg + seg / 2}deg">${wheelLabel(s)}</span>`).join('');
+  const bulbs = Array.from({ length: 16 }, (_, i) => `<i class="wb" style="--a:${i * 22.5}deg"></i>`).join('');
+  const ptr = '<svg class="wheel-ptr" viewBox="0 0 40 52" aria-hidden="true"><defs><linearGradient id="wpg" x1="0" x2="1"><stop offset="0" stop-color="#ffe680"/><stop offset=".5" stop-color="#f5b400"/><stop offset="1" stop-color="#b87400"/></linearGradient></defs><path d="M20 50 L4 18 A17 17 0 1 1 36 18 Z" fill="url(#wpg)" stroke="#6b3d00" stroke-width="2.5" stroke-linejoin="round"/><circle cx="20" cy="17" r="8" fill="#ff3b5c" stroke="#8a0f26" stroke-width="2"/><circle cx="17.5" cy="14.5" r="2.6" fill="#fff" opacity=".85"/></svg>';
   showDialog({
     title: t('wheelTitle'),
     cls: 'wheel-dlg',
-    html: `<div class="wheel-wrap"><i class="wheel-ptr"></i><div class="wheel" id="wheel" style="background:conic-gradient(${grad});transform:rotate(${wheelRot}deg)">${labels}</div><i class="wheel-hub"></i></div>
+    html: `<div class="wheel-wrap" id="wheel-wrap"><i class="wheel-glow"></i><i class="wheel-stand"></i><div class="wheel-rim">${bulbs}</div><div class="wheel" id="wheel" style="background:conic-gradient(${grad});transform:rotate(${wheelRot}deg)">${lines}${labels}</div><i class="wheel-shade"></i><i class="wheel-hub"><b>★</b></i>${ptr}</div>
       <p class="wheel-info" id="wheel-info"></p>`,
     actions: [
       { label: t('wheelSpin'), cls: 'primary wheel-spin', fn: spinWheel, keep: true },
@@ -1054,6 +1064,9 @@ function spinWheel() {
   writeSave(save);
   wheelBusy = true;
   updateWheelUi();
+  const wrap = $('#wheel-wrap');
+  wrap?.classList.remove('win');
+  wrap?.classList.add('spinning');
   const seg = 360 / WHEEL.length;
   const jitter = (Math.random() - 0.5) * seg * 0.7;
   const base = Math.ceil(wheelRot / 360) * 360;
@@ -1067,12 +1080,16 @@ function spinWheel() {
   const tickFn = () => {
     if (!wheelBusy || ++tick > 28) return;
     sfx.tap();
+    const p = document.querySelector('#wheel-wrap .wheel-ptr');
+    if (p) { p.classList.remove('tick'); void p.getBoundingClientRect(); p.classList.add('tick'); }
     gap *= 1.09;
     setTimeout(tickFn, gap);
   };
   tickFn();
   setTimeout(() => {
     wheelBusy = false;
+    wrap?.classList.remove('spinning');
+    if (s.k !== 'none') wrap?.classList.add('win');
     if (s.k === 'none') sfx.noRamp(); else { sfx.coin(); vibrate(20); }
     const def = BOOSTERS.find((b) => b.key === s.k);
     const lockNote = def && !save.boosters[s.k].unlocked ? ` <small>(${t('locked')} ${def.unlock})</small>` : '';

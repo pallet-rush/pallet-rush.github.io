@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.8.3
+Stand: 04.12.2026 · Version 0.8.4
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -326,6 +326,13 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   (dunkle, halbtransparente Karte mit weißem Rand, Symbol 46 px, darunter „Glücksrad“ /
   „Quiz“ bzw. „Lucky wheel“ / „Quiz“). Das Quiz-Symbol ist ein gelber Kreis mit großem
   „?“, damit es sich vom bunten Rad abhebt. Die Kachel wächst mit dem Text mit.
+- **Glücksrad-Optik** (ab v0.8.4): goldener Außenring mit 16 Lämpchen (blinken im
+  Wechsel, beim Drehen als schnelles Lauflicht, bei einem Gewinn flackern alle hell),
+  Felder mit Farbverlauf (hell → dunkel), goldene Trennlinien und Stifte, Glanz- und
+  Randschatten für 3D-Wirkung, goldene Nabe mit Stern (leuchtet beim Drehen), goldener
+  Zeiger mit rotem Edelstein, der bei jedem Ticken kurz ausschlägt, goldener Ständer
+  und sich langsam drehende Lichtstrahlen dahinter. Alles CSS/SVG, keine neuen Bilder.
+  Das Mini-Rad im Menü hat passend einen Goldrand.
 - **Weiterspielen** nach „Alle Rampen belegt“: +1 Rampe aus dem Bonus-Vorrat
   (gratis) oder für 250 Münzen – so viel wie die Extra-Rampe im Bonus-Laden
   (ab v0.6.2; vorher 100–250 je nach Level, also billiger als der Bonus).

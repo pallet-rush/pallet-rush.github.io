@@ -1817,31 +1817,105 @@ body.land .duel-art svg { width: 42px; height: 42px; }
   background: #ff3b30; color: #fff; font: 900 13px/22px inherit; font-family: inherit; text-align: center;
   border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.3);
 }
-.wheel-wrap { position: relative; width: min(270px, 70vw); aspect-ratio: 1; margin: 6px auto 4px; }
+/* ab v0.8.4: detailreiches Rad – Goldring mit Lämpchen, schattierte Felder,
+   Trennlinien und Stifte, 3D-Glanz, Goldnabe, Zeiger mit Edelstein, Ständer */
+.wheel-wrap {
+  --W: min(290px, 76vw); --R: 15px;
+  position: relative; width: var(--W); aspect-ratio: 1; margin: 24px auto 22px;
+}
+body.land .wheel-wrap { --W: min(236px, 48vh); --R: 12px; margin-top: 20px; margin-bottom: 18px; }
+.wheel-glow {
+  position: absolute; inset: -18%; border-radius: 50%; z-index: 0; pointer-events: none;
+  background: repeating-conic-gradient(rgba(255, 214, 90, 0.32) 0 9deg, rgba(255, 214, 90, 0) 9deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, #000 35%, transparent 70%); mask: radial-gradient(circle, #000 35%, transparent 70%);
+  animation: wheel-rays 18s linear infinite;
+}
+@keyframes wheel-rays { to { transform: rotate(360deg); } }
+.wheel-stand {
+  position: absolute; left: 50%; bottom: -20px; width: 46%; height: 34%; z-index: 0; transform: translateX(-50%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  background: linear-gradient(90deg, #7a4a00, #e0a100 30%, #ffe27a 50%, #d49400 70%, #6b3d00);
+  border-radius: 0 0 10px 10px;
+}
+.wheel-stand::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 6px;
+  background: linear-gradient(#5a3300, #2b1800);
+}
+.wheel-rim {
+  position: absolute; inset: 0; border-radius: 50%; z-index: 1;
+  background: conic-gradient(from 20deg, #b87400, #ffe27a, #d49400, #fff2b0, #a86600, #ffd95a, #b87400, #ffe27a, #b87400);
+  box-shadow: 0 0 0 3px #5a3300, 0 10px 22px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(90, 51, 0, 0.55);
+}
+.wheel-rim::after {
+  content: ''; position: absolute; inset: calc(var(--R) - 3px); border-radius: 50%;
+  box-shadow: 0 0 0 3px #5a3300, inset 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.wheel-rim .wb {
+  position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%;
+  transform: rotate(var(--a)) translateY(calc(var(--W) / -2 + var(--R) / 2));
+  background: radial-gradient(circle at 40% 35%, #fff, #fff3b0 40%, #ffb400 75%);
+  box-shadow: 0 0 6px 2px rgba(255, 220, 100, 0.85), 0 0 0 1.5px #6b3d00;
+  animation: wb-blink 1.2s steps(1) infinite;
+}
+.wheel-rim .wb:nth-child(even) { animation-delay: -0.6s; }
+@keyframes wb-blink { 0% { opacity: 1; } 50% { opacity: 0.35; filter: saturate(0.4); } }
+.wheel-wrap.spinning .wb { animation-duration: 0.24s; }
+.wheel-wrap.spinning .wb:nth-child(even) { animation-delay: -0.12s; }
+.wheel-wrap.win .wb { animation: wb-win 0.18s steps(1) 8; }
+@keyframes wb-win { 0% { opacity: 1; background: #fff; box-shadow: 0 0 10px 4px #fff6c0, 0 0 0 1.5px #6b3d00; } 50% { opacity: 0.3; } }
 .wheel {
-  position: absolute; inset: 0; border-radius: 50%;
-  border: 6px solid #fff;
-  box-shadow: 0 0 0 4px #2a3550, 0 8px 18px rgba(0,0,0,0.3), inset 0 0 0 2px rgba(0,0,0,0.12);
+  position: absolute; inset: var(--R); border-radius: 50%; z-index: 1; overflow: hidden;
+}
+.wheel .wline {
+  position: absolute; left: 50%; top: 0; width: 3px; height: 50%; margin-left: -1.5px;
+  transform-origin: 50% 100%; transform: rotate(var(--a));
+  background: linear-gradient(#fff6c8, #d9a300 60%, rgba(217, 163, 0, 0));
+  box-shadow: 0 0 2px rgba(90, 51, 0, 0.6);
+}
+.wheel .wpin {
+  position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%;
+  transform: rotate(var(--a)) translateY(calc((var(--W) - 2 * var(--R)) / -2 + 8px));
+  background: radial-gradient(circle at 35% 30%, #fff, #f0c040 45%, #8a5a00);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 .wheel .ws {
-  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px;
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; z-index: 1;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  transform: rotate(var(--a)) translateY(calc(min(270px, 70vw) * -0.33));
+  transform: rotate(var(--a)) translateY(calc((var(--W) - 2 * var(--R)) * -0.335));
   color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.35);
 }
-.wheel .ws b { font-size: 17px; font-weight: 900; line-height: 1; }
+.wheel .ws b { font-size: 17px; font-weight: 900; line-height: 1; -webkit-text-stroke: 1px rgba(0,0,0,0.25); }
 .wheel .ws .coin { width: 22px; height: 22px; margin-bottom: 1px; }
-.wheel .ws img { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35)); }
+.wheel .ws img { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4)); }
 .wheel .ws .ws-none { font-size: 28px; }
-.wheel-ptr {
-  position: absolute; left: 50%; top: -14px; z-index: 2; width: 0; height: 0; margin-left: -15px;
-  border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid #ff3b30;
-  filter: drop-shadow(0 2px 0 #2a3550) drop-shadow(0 3px 3px rgba(0,0,0,0.3));
+body.land .wheel .ws img { width: 32px; height: 32px; }
+body.land .wheel .ws { width: 44px; height: 44px; margin: -22px; }
+.wheel-shade {
+  position: absolute; inset: var(--R); border-radius: 50%; z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 45% at 38% 22%, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.28) 100%);
 }
 .wheel-hub {
-  position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px; z-index: 2; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fff, #cfd8e6); box-shadow: 0 0 0 4px #2a3550, 0 3px 6px rgba(0,0,0,0.3);
+  position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; z-index: 3; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 38% 32%, #fff6c8, #ffd040 35%, #d49400 70%, #8a5a00);
+  box-shadow: 0 0 0 3px #5a3300, 0 0 0 7px rgba(255, 226, 122, 0.9), 0 0 0 9px #5a3300, 0 5px 10px rgba(0, 0, 0, 0.4);
 }
+.wheel-hub b {
+  font-size: calc(var(--W) * 0.1); line-height: 1; color: #fff;
+  -webkit-text-stroke: 2px #b36b00; paint-order: stroke fill; text-shadow: 0 2px 2px rgba(90, 51, 0, 0.5);
+}
+.wheel-wrap.spinning .wheel-hub b { animation: hub-glow 0.5s ease-in-out infinite alternate; }
+@keyframes hub-glow { to { text-shadow: 0 0 10px #fff6c0, 0 0 4px #fff; } }
+.wheel-ptr {
+  position: absolute; left: 50%; top: -20px; z-index: 4; width: 40px; height: 52px; margin-left: -20px;
+  transform-origin: 50% 32%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+}
+body.land .wheel-ptr { width: 32px; height: 42px; margin-left: -16px; top: -16px; }
+.wheel-ptr.tick { animation: ptr-tick 0.12s ease-out; }
+@keyframes ptr-tick { 40% { transform: rotate(-16deg); } }
 .panel .wheel-info { margin: 8px 4px 0; font-size: 14px; }
 .panel .wheel-info small { font-size: 12px; opacity: 0.85; }
 .wheel-prize { display: inline-block; margin-bottom: 4px; font-size: 20px; color: #1f9d3a; animation: popSwap 0.4s cubic-bezier(.2,1.8,.4,1); }
@@ -1928,3 +2002,5 @@ body.land #modal-panel .quiz-ans { grid-template-columns: 1fr 1fr; }
 body.land #menu .wheel-btn { min-width: 62px; padding: 3px 7px; }
 body.land #menu .wheel-btn .wheel-mini, body.land #menu .wheel-btn .quiz-mini { width: 38px; height: 38px; }
 body.land #menu .quiz-mini { font-size: 26px; }
+#menu .wheel-btn .wheel-mini { border-color: #ffd040; box-shadow: 0 0 0 2px #8a5a00, 0 3px 6px rgba(0, 0, 0, 0.3); }
+#menu .wheel-btn .wheel-mini::after { background: radial-gradient(circle at 38% 32%, #fff6c8, #ffd040 45%, #b87400); box-shadow: 0 0 0 2px #8a5a00; }
