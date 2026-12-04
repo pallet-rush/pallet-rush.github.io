@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.5
+Stand: 04.12.2026 · Version 0.9.6
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -306,7 +306,9 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   falsche Antwort setzt die Serie zurück.
 - **Tageslevel** (ab v0.9.0, ab Level 21): jeden Tag ein sehr schweres Level – eines der
   Boss-Level (jedes 10.), dessen Mechaniken der Spieler schon kennt, mit neu gemischten
-  Farben (Lösung bleibt gültig). Der ganze Tag dasselbe Level. Erster Sieg am Tag:
+  Farben (Lösung bleibt gültig). Der ganze Tag dasselbe Level – ab v0.9.6 wird es beim
+  ersten Start des Tages festgehalten (`save.dailyLv.pick = {day, src}`), weil die Auswahl
+  vom Fortschritt abhängt und sich sonst änderte, sobald man weitere Level schaffte. Erster Sieg am Tag:
   **1 Ticket + 50 Münzen**; nochmal spielen geht ohne Belohnung. Kein Einfluss auf den
   Level-Fortschritt. Knopf „Tageslevel“ (Kalenderblatt) oben links im Menü.
 - **Erfolge** (ab v0.9.0): 11 Erfolge mit je 5 Stufen (Level geschafft, LKWs verladen,

@@ -36,7 +36,7 @@ export function defaultSave() {
     daily: { last: '', streak: 0 }, // tägliche Belohnung: letzter Tag (YYYY-MM-DD), Serie
     wheel: { last: '', tickets: 0, spins: 0 }, // Glücksrad: letzter Gratis-Dreh, Tickets aus sehr schweren Leveln und dem Tagesquiz
     quiz: { last: '', right: 0, total: 0, streak: 0, lastRight: '' }, // Tagesquiz: Tag der letzten Antwort, richtige/gesamt, Serie richtiger Tage
-    dailyLv: { last: '', won: 0 },  // Tageslevel (ab v0.9.0): Tag des letzten Siegs, Anzahl Siege
+    dailyLv: { last: '', won: 0, pick: null },  // Tageslevel (ab v0.9.0): Tag des letzten Siegs, Anzahl Siege; pick = festgehaltenes Level des Tages {day, src} (ab v0.9.6)
     ach: {},           // Erfolge (ab v0.9.0): { [key]: abgeholte Stufen }
     nick: '',          // Name im Duell
     duels: {},         // { [code]: Bestzeit ms } – Sieg-Bonus gibt es pro Herausforderung nur einmal

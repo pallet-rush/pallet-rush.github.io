@@ -1036,13 +1036,22 @@ function mechIntroAt(m) {
   return 0;
 }
 function dailyLevel(day = dayKey()) {
-  const max = save.maxLevel;
-  const known = (lv) => MECHS.every((m) => mechIntroAt(m) <= max || !hasMechanic(lv, m)) && (!lv.type || mechIntroAt(lv.type) <= max);
-  // nicht weit über dem eigenen Fortschritt (sonst wäre es nur schwerer, nicht spannender)
-  let pool = LEVELS.filter((lv) => difficulty(lv.id) === 'vhard' && lv.id <= max + 10 && known(lv));
-  if (!pool.length) pool = [LEVELS[19]];
   const rng = makeRng(strHash('daily:' + day));
-  const src = pool[Math.floor(rng.next() * pool.length)];
+  const r0 = rng.next();
+  // Ab v0.9.6 wird das Level beim ersten Mal am Tag festgehalten – sonst würde es sich
+  // ändern, sobald man weitere Level schafft (die Auswahl hängt vom Fortschritt ab).
+  const pick = save.dailyLv.pick;
+  let src = pick && pick.day === day ? LEVELS[pick.src - 1] : null;
+  if (!src) {
+    const max = save.maxLevel;
+    const known = (lv) => MECHS.every((m) => mechIntroAt(m) <= max || !hasMechanic(lv, m)) && (!lv.type || mechIntroAt(lv.type) <= max);
+    // nicht weit über dem eigenen Fortschritt (sonst wäre es nur schwerer, nicht spannender)
+    let pool = LEVELS.filter((lv) => difficulty(lv.id) === 'vhard' && lv.id <= max + 10 && known(lv));
+    if (!pool.length) pool = [LEVELS[19]];
+    src = pool[Math.floor(r0 * pool.length)];
+    save.dailyLv.pick = { day, src: src.id };
+    writeSave(save);
+  }
   const perm = [0, 1, 2, 3, 4, 5, 6, 7];
   for (let i = 7; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
   const pc = (c) => (c < 8 ? perm[c] : c);
