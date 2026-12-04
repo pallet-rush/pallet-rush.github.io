@@ -2281,3 +2281,37 @@ body.land #menu .menu-fx .bg { --bgy: 0.58; }
 @keyframes ml-beacon { 0% { fill: #ff8a00; filter: none; } 100% { fill: #ffe066; filter: drop-shadow(0 0 3px #ffb300) drop-shadow(0 0 6px #ffb300); } }
 @keyframes ml-puff { 0% { opacity: 0.7; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-7px, -16px) scale(2.4); } }
 @media (prefers-reduced-motion: reduce) { #menu .ml-scene { display: none; } }
+/* v0.9.3: Querformat-Menü – Logo oben mittig vor dem Zentrum der Lichtstrahlen,
+   unten eine Reihe: links die 4 Kacheln, rechts „Spielen“ */
+body.land #menu.menu-art {
+  --lg-top: calc(var(--safe-top) + 8px);
+  --lg-h: min(42vh, 260px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  column-gap: clamp(12px, 3vw, 32px);
+  row-gap: 0;
+  align-items: end;
+  padding-left: calc(var(--safe-left, 0px) + clamp(12px, 3vw, 32px));
+  padding-right: calc(var(--safe-right, 0px) + clamp(12px, 3vw, 32px));
+}
+body.land #menu .menu-top { grid-column: 1 / -1; grid-row: 1; align-self: start; position: relative; z-index: 2; }
+body.land #menu .logo {
+  position: absolute; left: 0; right: 0; top: var(--lg-top); z-index: 1;
+  grid-column: auto; grid-row: auto; /* sonst ist der Grid-Bereich der Bezugsrahmen */
+  width: auto; height: var(--lg-h); padding: 0;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+body.land #menu.menu-art .logo-img { width: auto; height: var(--lg-h); max-width: 44vw; max-height: none; }
+body.land #menu .menu-fx .rays { top: calc(var(--safe-top) + 8px + min(21vh, 130px)); }
+body.land #menu .menu-actions { display: contents; }
+body.land #menu .menu-row {
+  grid-column: 1; grid-row: 3; justify-self: start; align-self: end;
+  width: min(100%, 420px); margin-bottom: 12px;
+  animation: riseIn 0.7s 0.15s cubic-bezier(.2,1.4,.4,1) both;
+}
+body.land #menu #btn-play {
+  grid-column: 2; grid-row: 3; justify-self: end; align-self: end;
+  width: min(100%, 400px); margin-bottom: 12px;
+  animation: riseIn 0.7s 0.1s cubic-bezier(.2,1.4,.4,1) both;
+}
+body.land #menu .menu-foot { grid-column: 1 / -1; grid-row: 4; }

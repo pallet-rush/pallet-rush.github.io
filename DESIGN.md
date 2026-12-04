@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.2
+Stand: 04.12.2026 · Version 0.9.3
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -395,8 +395,10 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   daneben. Die Unterseite des Rings ist die Rampenstraße; Verkehr im
   Uhrzeigersinn, LKWs fahren nach links an den Buchten vorbei, setzen nach rechts
   zurück ein und verlassen das Bild links. Stapler kommt von links.
-- Boni als Spalte am rechten Rand, HUD oben flacher; Menü: Logo links, Buttons
-  rechts; Dialoge breiter und flacher, Buttons nebeneinander.
+- Boni als Spalte am rechten Rand, HUD oben flacher; Dialoge breiter und flacher,
+  Buttons nebeneinander. Menü ab v0.9.3: Logo oben mittig, genau im Zentrum der
+  Lichtstrahlen; unten eine Reihe mit den 4 Kacheln links und „Spielen“ rechts
+  (vorher Logo links, Buttons rechts).
 - Nach dem Drehen (ab v0.4.8): Die Leinwand wird per ResizeObserver bei jeder echten
   Größenänderung neu vermessen (iOS ändert die Höhe teils erst nach dem resize-Ereignis);
   Tipps werden zusätzlich auf die tatsächlich angezeigte Größe umgerechnet.
@@ -513,7 +515,7 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
     wölkchen), der auf der rechten Spur in die Ferne fährt und dabei kleiner wird, und ein
     Gabelstapler mit Fahrer (Helm, Warnweste), Rundumleuchte und drehenden Rädern, der die
     Straße quert – hin mit Kisten-Palette, zurück leer. Im Querformat fährt er kleiner und
-    weiter vorne, damit ihn die Menü-Knöpfe nicht verdecken. Nur wenn das Menü sichtbar ist.
+    knapp über der unteren Knopfleiste, damit ihn die Menü-Knöpfe nicht verdecken. Nur wenn das Menü sichtbar ist.
   - **Spielstand sichern** (Optionen → Spielstand): Code kopieren oder als Datei
     speichern, Code/Datei laden (mit Rückfrage; der alte Stand wird vorher lokal
     gesichert). Code = „PR1Z:“ + Base64 des gzip-gepackten Spielstands.

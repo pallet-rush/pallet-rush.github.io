@@ -11,11 +11,13 @@ let step = 0;
 
 const pct = (v, total) => `${(v / total) * 100}%`;
 
-function visibleBottomY(scene) {
+// Bildhöhe (in Bildpixeln) an einer Bildschirm-Höhe
+function imageYAt(scene, screenY) {
   const r = scene.getBoundingClientRect();
   if (!r.height) return IH;
-  return ((window.innerHeight - r.top) / r.height) * IH;
+  return ((screenY - r.top) / r.height) * IH;
 }
+const visibleBottomY = (scene) => imageYAt(scene, window.innerHeight);
 
 function driveTruck(scene, el) {
   // Start unten (am Bildschirmrand oder spätestens bei y=1440), Ziel kurz vor dem Horizont
@@ -39,9 +41,10 @@ function driveTruck(scene, el) {
 }
 
 function driveFork(scene, el, back) {
-  // Querformat: weiter vorne und kleiner, damit er unter den Menü-Knöpfen sichtbar bleibt
+  // Querformat: kleiner und knapp über der unteren Knopfleiste, damit er sichtbar bleibt
   const land = document.body.classList.contains('land');
-  const y = land ? Math.min(1440, Math.max(1300, visibleBottomY(scene) - 18)) : 1405;
+  const bar = document.getElementById('btn-play')?.getBoundingClientRect();
+  const y = land && bar?.height ? Math.min(1440, Math.max(1180, imageYAt(scene, bar.top - 6))) : 1405;
   const w = (land ? 0.42 : 0.68) * halfRoad(y);
   const xs = [IW + w * 0.6, -w * 0.6];
   if (back) xs.reverse();
