@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.4
+Stand: 04.12.2026 · Version 0.9.5
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -417,8 +417,15 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
 - Raum-Code aus 4 Zeichen (ohne I/O/0/1); Link `?live=CODE` tritt direkt bei.
 - Verbindung: WebRTC-Datenkanal direkt von Gerät zu Gerät. Nur der Aufbau
   (Angebot/Antwort/ICE) läuft über den öffentlichen PeerJS-Server
-  (`js/net/live.js`, exaktes PeerJS-Nachrichtenformat). Kein TURN-Server:
-  klappt keine direkte Verbindung in 15 s, Meldung „nicht direkt verbinden“.
+  (`js/net/live.js`, exaktes PeerJS-Nachrichtenformat). Kein TURN-Server.
+  Ersatzweg ab v0.9.5: steht nach 6 s kein direkter Kanal (oder meldet WebRTC „failed“),
+  laufen die Spieldaten über den PeerJS-Server weiter – verpackt als CANDIDATE-Nachricht
+  mit `candidate: { sdpMid: 'pr', pr: 'h' | 'a' | 'm:<json>' }` (der Server reicht nur
+  Nachrichten mit Kandidat-Objekt weiter; Reihenfolge bleibt erhalten). Hallo/Antwort
+  schalten beide Seiten um; bricht die Server-Verbindung ab, wird mit derselben ID neu
+  angemeldet und Ausstehendes nachgeschickt. Erst wenn auch darüber 10 s nichts kommt,
+  Meldung „nicht direkt verbinden“. Nötig, weil sich Handys in verschiedenen WLANs oder
+  im Mobilfunk oft nicht direkt erreichen.
 - Raum bleibt bestehen (ab v0.9.4): Verliert der Gastgeber die Server-Verbindung, bevor
   ein Gegner da ist (typisch: kurz in WhatsApp wechseln, um den Code zu schicken – das
   Handy trennt dann den WebSocket), meldet er denselben Raum-Code bis zu 90 s lang

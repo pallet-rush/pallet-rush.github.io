@@ -3,7 +3,10 @@
 // Zum Verbindungsaufbau (Angebot/Antwort/ICE) dient der öffentliche PeerJS-Server;
 // er sieht nur die Verbindungsdaten, kein Spielgeschehen. Der Server prüft das
 // PeerJS-Nachrichtenformat (type/connectionId/…), deshalb halten wir uns genau daran.
-// Kommt keine direkte Verbindung zustande (sehr strenge Netze), meldet onClose('p2p').
+// Kommt keine direkte Verbindung zustande (verschiedene Netze, Mobilfunk – die Router lassen
+// keinen direkten Weg zu), laufen die Spieldaten ab v0.9.5 ersatzweise über denselben Server:
+// verpackt als ICE-Kandidat (sdpMid 'pr'), weil der Server nur solche Nachrichten weiterreicht.
+// Erst wenn auch das scheitert, meldet onClose('p2p').
 
 const SERVER = 'wss://0.peerjs.com:443/peerjs';
 const PREFIX = 'pallet-rush-live-v1-';
@@ -12,7 +15,8 @@ const ICE = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 const RECONNECT_MS = 90000; // so lange versucht der Gastgeber, seinen Raum wiederherzustellen
-const P2P_TIMEOUT = 15000; // ms ohne Datenkanal → aufgeben
+const P2P_WAIT = 6000;       // ms ohne direkten Datenkanal → über den Server weiterleiten
+const RELAY_TIMEOUT = 10000; // ms ohne Antwort über den Server → aufgeben
 
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function newCode() {
@@ -35,6 +39,8 @@ export class LiveLink {
     this.closed = false;
     this.cands = [];
     this.timers = [];
+    this.relay = false; // true = Spieldaten laufen über den Server statt direkt
+    this.outq = [];     // Weiterleitungs-Nachrichten, während die Server-Verbindung neu aufgebaut wird
   }
 
   // Raum öffnen und auf Gegner warten
@@ -42,24 +48,32 @@ export class LiveLink {
     this.isHost = true;
     this.id = PREFIX + code;
     await this._open(this.id);
-    // Zurück aus einer anderen App: war die App länger weg, kann die Server-Verbindung
-    // still abgerissen sein → vorsorglich neu anmelden, solange noch kein Gegner da ist.
+    this._watchVis();
+  }
+
+  // Zurück aus einer anderen App: war die App länger weg, kann die Server-Verbindung
+  // still abgerissen sein → vorsorglich neu anmelden (Gastgeber ohne Gegner, oder
+  // wenn die Spieldaten über den Server laufen).
+  _watchVis() {
     this.onVis = () => {
       if (document.hidden) { this.hiddenAt = Date.now(); return; }
-      if (this.closed || this.connected || !this.hiddenAt || Date.now() - this.hiddenAt < 3000) return;
+      if (this.closed || (this.connected && !this.relay) || !this.hiddenAt || Date.now() - this.hiddenAt < 3000) return;
+      if (!this.isHost && !this.connected) return; // Beitretender ohne Verbindung: normaler Ablauf
       this.hiddenAt = 0;
       const old = this.ws;
       this.ws = null; // alter Socket darf beim Schließen nichts mehr auslösen
       try { old?.close(); } catch {}
-      this._reconnect();
+      this._reconnect(this.connected);
     };
     document.addEventListener('visibilitychange', this.onVis);
   }
 
   // Raum beitreten
   async join(code) {
-    await this._open(PREFIX + code + '-' + Math.random().toString(36).slice(2, 8));
+    this.id = PREFIX + code + '-' + Math.random().toString(36).slice(2, 8);
+    await this._open(this.id);
     this.isHost = false;
+    this._watchVis();
     this.peer = PREFIX + code;
     this._makePc();
     this._wire(this.pc.createDataChannel('game', { ordered: true }));
@@ -71,13 +85,14 @@ export class LiveLink {
     } });
     // Antwortet niemand, gibt es den Raum nicht
     this._later(10000, () => { if (!this.connected && !this.gotAnswer) this._fail('notfound'); });
-    this._later(P2P_TIMEOUT, () => { if (!this.connected) this._fail('p2p'); });
+    this._later(P2P_WAIT, () => this._goRelay());
   }
 
   send(obj) {
     if (this.closed) return;
     const s = JSON.stringify(obj);
-    if (this.ch && this.ch.readyState === 'open') { try { this.ch.send(s); } catch {} }
+    if (this.relay) this._rs('m:' + s);
+    else if (this.ch && this.ch.readyState === 'open') { try { this.ch.send(s); } catch {} }
   }
 
   close() {
@@ -88,22 +103,59 @@ export class LiveLink {
   }
 
   // ---------- intern ----------
-  async _reconnect() {
+  // keep = Gegner behalten (Spieldaten laufen über den Server weiter)
+  async _reconnect(keep = false) {
     if (this.reconnecting || this.closed) return;
     this.reconnecting = true;
-    // halb aufgebauter Versuch eines Gegners ist mit der alten Verbindung verloren
-    try { this.pc?.close(); } catch {}
-    this.pc = null; this.ch = null; this.peer = null; this.cands = [];
+    if (!keep) {
+      // halb aufgebauter Versuch eines Gegners ist mit der alten Verbindung verloren
+      try { this.pc?.close(); } catch {}
+      this.pc = null; this.ch = null; this.peer = null; this.cands = [];
+    }
     const until = Date.now() + RECONNECT_MS;
     while (!this.closed) {
       if (document.hidden) { await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true })); continue; }
       try { await this._open(this.id); break; }
       catch {
-        if (Date.now() > until) { this.reconnecting = false; this._fail('net'); return; }
+        if (Date.now() > until) { this.reconnecting = false; this._fail(this.connected ? 'left' : 'net'); return; }
         await new Promise((r) => setTimeout(r, 2500)); // z. B. ID noch belegt, bis der Server die alte Verbindung bemerkt
       }
     }
     this.reconnecting = false;
+    const q = this.outq;
+    this.outq = [];
+    for (const m of q) this._ws(m);
+  }
+
+  // Direkter Weg klappt nicht → Spieldaten über den Server weiterleiten
+  _goRelay() {
+    if (this.connected || this.closed || this.relay || !this.peer) return;
+    this._toRelay();
+    this._rs('h');
+    this._later(RELAY_TIMEOUT, () => { if (!this.connected) this._fail('p2p'); });
+  }
+
+  _toRelay() {
+    this.relay = true;
+    const ch = this.ch, pc = this.pc;
+    this.ch = null; this.pc = null;
+    if (ch) { ch.onopen = ch.onmessage = ch.onclose = null; try { ch.close(); } catch {} }
+    if (pc) { pc.onicecandidate = pc.ondatachannel = pc.onconnectionstatechange = null; try { pc.close(); } catch {} }
+  }
+
+  // Nachricht über den Server: 'h' = Hallo, 'a' = Antwort, 'm:…' = Spieldaten
+  _rs(pr) {
+    this._ws({ type: 'CANDIDATE', dst: this.peer, payload: {
+      type: 'data', connectionId: this.cid, candidate: { candidate: '', sdpMid: 'pr', sdpMLineIndex: 0, pr },
+    } });
+  }
+
+  _relayIn(s) {
+    if (s === 'h' || s === 'a') {
+      if (!this.relay) this._toRelay();
+      if (s === 'h') this._rs('a');
+      this._up();
+    } else if (s.startsWith('m:') && this.relay) this._msg(s.slice(2));
   }
 
   _later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
@@ -123,12 +175,13 @@ export class LiveLink {
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === 'OPEN') { opened = true; clearTimeout(to); resolve(); return; }
         if (!opened && (m.type === 'ID-TAKEN' || m.type === 'ERROR')) { clearTimeout(to); reject(new Error(m.type === 'ID-TAKEN' ? 'taken' : 'net')); return; }
-        this._signal(m);
+        this._signal(m).catch(() => {});
       };
       ws.onerror = () => { if (!opened) { clearTimeout(to); reject(new Error('net')); } };
       ws.onclose = () => {
         if (!opened || ws !== this.ws || this.closed) return;
         if (this.ch && this.ch.readyState === 'open') return; // direkter Kanal steht, Server nicht mehr nötig
+        if (this.relay) { this._reconnect(true); return; } // Spieldaten laufen über den Server → neu anmelden
         // Handy-Apps verlieren die Server-Verbindung, sobald man kurz in eine andere App
         // wechselt (z. B. um den Code zu verschicken). Der Gastgeber meldet seinen Raum
         // dann einfach neu an, statt aufzugeben.
@@ -148,7 +201,7 @@ export class LiveLink {
   _ws(m) {
     if (this.ws && this.ws.readyState === 1) {
       try { this.ws.send(JSON.stringify(m)); } catch {}
-    }
+    } else if (this.relay && m.type === 'CANDIDATE' && this.outq.length < 500) this.outq.push(m);
   }
 
   _makePc() {
@@ -159,7 +212,7 @@ export class LiveLink {
     };
     pc.ondatachannel = (e) => this._wire(e.channel);
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && !this.connected) this._fail('p2p');
+      if (pc.connectionState === 'failed' && !this.connected) this._goRelay();
     };
   }
 
@@ -196,7 +249,7 @@ export class LiveLink {
       const ans = await this.pc.createAnswer();
       await this.pc.setLocalDescription(ans);
       this._ws({ type: 'ANSWER', dst: this.peer, payload: { sdp: this._sdp(), type: 'data', connectionId: this.cid, browser: 'chrome' } });
-      this._later(P2P_TIMEOUT, () => { if (!this.connected) this._fail('p2p'); });
+      this._later(P2P_WAIT, () => this._goRelay());
     } else if (m.type === 'ANSWER') {
       if (m.src !== this.peer || !this.pc) return;
       this.gotAnswer = true;
@@ -205,6 +258,7 @@ export class LiveLink {
     } else if (m.type === 'CANDIDATE') {
       if (m.src !== this.peer) return;
       if (!p.candidate) return;
+      if (p.candidate.sdpMid === 'pr') { this._relayIn(String(p.candidate.pr || '')); return; }
       if (this.pc && this.pc.remoteDescription) { try { await this.pc.addIceCandidate(p.candidate); } catch {} }
       else this.cands.push(p.candidate);
     } else if (m.type === 'LEAVE') {
