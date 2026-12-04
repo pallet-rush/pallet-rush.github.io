@@ -23,6 +23,8 @@ import { drawVehicle, drawPallet, vehicleSlot, vehicleLength, vehicleWidth, setV
 import * as P from './props.js';
 import { worldTheme, truckStyle } from './themes.js';
 import { sfx, vibrate } from '../audio.js';
+// Zeitfenster für Kombos: volle LKWs innerhalb dieser Zeit zählen als Kombo (ab v0.9.0 3600 statt 2600 ms)
+const COMBO_MS = 3600;
 
 const FW = 390; // Breite der Fabrik (Hochformat: ganze Szene)
 const LOT_W = 372; // Querformat: Breite des Hofs rechts neben der Fabrik
@@ -177,6 +179,8 @@ export class GameView {
     this.fx = []; // Staubwolken, Funken, Häkchen, Konfetti, Lob-Texte
     this.shakeT = 0; this.shakeA = 0; // Bildschirmwackeln
     this.combo = 0; this.lastFull = 0;
+    this.maxCombo = 0;
+    this.spot = null;
     this.comboCount = 0; // Kombos in diesem Level (je +1 Münze, ab v0.7.3)
     this.forklifts = [];
     this.cranes = [];
@@ -1025,7 +1029,8 @@ export class GameView {
         tv.fullAt = now;
         this.fx.push({ type: 'check', x: tv.x, y: tv.y, t0: now });
         // Combo: mehrere volle LKWs kurz hintereinander
-        this.combo = now - this.lastFull < 2600 ? this.combo + 1 : 1;
+        this.combo = now - this.lastFull < COMBO_MS ? this.combo + 1 : 1;
+        this.maxCombo = Math.max(this.maxCombo || 0, this.combo);
         this.lastFull = now;
         this.burst(tv.x, tv.y - 6, 14, now, tv.t.comps.map((c) => COLORS[c.color].hex));
         if (this.combo >= 2) {
@@ -1162,6 +1167,81 @@ export class GameView {
     this.drawDockPills(ctx, now);
     this.drawFx(ctx, now);
     this.drawGuide(ctx, now);
+    this.drawSpot(ctx, now);
+  }
+
+  // Erklär-Spotlight (ab v0.9.0): { id } LKW, { gx, gy } Hof-Feld; dim = Rest abdunkeln,
+  // ms = nach so vielen ms ausblenden
+  setSpot(s) {
+    const now = performance.now();
+    this.spot = s ? { ...s, t0: this.spot && !this.spot.until ? this.spot.t0 : now, until: s.ms ? now + s.ms : 0 } : null;
+  }
+  spotPos() {
+    const s = this.spot;
+    if (!s || !this.L) return null;
+    if (s.id != null) { const tv = this.tvs.find((v) => v.id === s.id); return tv ? { x: tv.x, y: tv.y } : null; }
+    if (s.gx != null) return this.gridToScreen(s.gx, s.gy);
+    return null;
+  }
+  // Bildschirm-Position (CSS-Pixel im Fenster) des Spotlights
+  spotScreen() {
+    const p = this.spotPos();
+    if (!p) return null;
+    const r = this.canvas.getBoundingClientRect();
+    return { x: r.left + (this.scale * p.x + this.offX), y: r.top + this.scale * p.y };
+  }
+  drawSpot(ctx, now) {
+    const s = this.spot;
+    if (!s) return;
+    const fade = s.until ? clamp(1 - (now - s.until) / 400, 0, 1) : 1;
+    if (s.until && fade <= 0) { this.spot = null; return; }
+    const p = this.spotPos();
+    if (!p) return;
+    const k = clamp((now - s.t0) / 450, 0, 1);
+    const e = 1 - Math.pow(1 - k, 3);
+    const r = this.L.cl * 1.9;
+    if (s.dim) {
+      const d = this.dpr, sc = this.scale;
+      const px = d * (sc * p.x + this.offX), py = d * sc * p.y, pr = d * sc * r * (2.6 - 1.6 * e);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.6 * e * fade;
+      const gr = ctx.createRadialGradient(px, py, pr * 0.85, px, py, pr * 1.25);
+      gr.addColorStop(0, 'rgba(6,16,42,0)');
+      gr.addColorStop(1, 'rgba(6,16,42,1)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.restore();
+    }
+    // pulsierender Ring und Pfeil
+    const pulse = (Math.sin(now / 180) + 1) / 2;
+    ctx.save();
+    ctx.globalAlpha = fade * e;
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(255,210,63,0.9)';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * (1 + pulse * 0.12), 0, Math.PI * 2);
+    ctx.stroke();
+    const ay = p.y - r * 1.15 - 6 - pulse * 6;
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = '#7a4a00';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, ay + 12);
+    ctx.lineTo(p.x - 10, ay);
+    ctx.lineTo(p.x - 4, ay);
+    ctx.lineTo(p.x - 4, ay - 10);
+    ctx.lineTo(p.x + 4, ay - 10);
+    ctx.lineTo(p.x + 4, ay);
+    ctx.lineTo(p.x + 10, ay);
+    ctx.closePath();
+    ctx.shadowBlur = 4;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Tutorial-Hand: tippt animiert auf den empfohlenen LKW (guideId)

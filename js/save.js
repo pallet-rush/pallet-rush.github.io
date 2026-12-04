@@ -17,7 +17,7 @@ export function defaultSave() {
     level: 1,          // nächstes zu spielendes Level
     maxLevel: 1,       // höchstes freigeschaltetes Level
     coins: 0,
-    levels: {},        // { [id]: { won: true, fails: 0, best: moves, stars: 1-3 } }
+    levels: {},        // { [id]: { won: true, fails: 0, best: moves, stars: 1-3, time: Bestzeit ms } }
     boosters: {
       ramp: { unlocked: false, count: 0 },
       shuffle: { unlocked: false, count: 0 },
@@ -31,11 +31,13 @@ export function defaultSave() {
       symbols: false,
       lang: null,      // null = Gerätesprache
     },
-    stats: { played: 0, won: 0, lost: 0, boostersUsed: 0 },
+    stats: { played: 0, won: 0, lost: 0, boostersUsed: 0, trucks: 0, maxCombo: 0, noBonus: 0, maxStreak: 0 },
     seenTips: {},      // bereits gezeigte Erklärungen (Mechaniken, Boni)
     daily: { last: '', streak: 0 }, // tägliche Belohnung: letzter Tag (YYYY-MM-DD), Serie
     wheel: { last: '', tickets: 0, spins: 0 }, // Glücksrad: letzter Gratis-Dreh, Tickets aus sehr schweren Leveln und dem Tagesquiz
-    quiz: { last: '', right: 0, total: 0 },    // Tagesquiz: Tag der letzten Antwort, richtige/gesamt
+    quiz: { last: '', right: 0, total: 0, streak: 0, lastRight: '' }, // Tagesquiz: Tag der letzten Antwort, richtige/gesamt, Serie richtiger Tage
+    dailyLv: { last: '', won: 0 },  // Tageslevel (ab v0.9.0): Tag des letzten Siegs, Anzahl Siege
+    ach: {},           // Erfolge (ab v0.9.0): { [key]: abgeholte Stufen }
     nick: '',          // Name im Duell
     duels: {},         // { [code]: Bestzeit ms } – Sieg-Bonus gibt es pro Herausforderung nur einmal
   };

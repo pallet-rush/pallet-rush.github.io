@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.8.5
+Stand: 04.12.2026 · Version 0.9.0
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -284,15 +284,36 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
 - Pro geschafftem Level: **30 Münzen**, **+10** wenn es beim ersten Versuch
   klappt (ab v0.7.3; vorher 50/+25 – man verdiente zu schnell zu viel).
 - Bereits geschaffte Level nochmal spielen: 5 Münzen (vorher 10).
-- **+1 Münze pro Kombo** (ab v0.7.3): jedes Mal, wenn ein LKW innerhalb von 2,6 s
+- **+1 Münze pro Kombo** (ab v0.7.3): jedes Mal, wenn ein LKW innerhalb von 3,6 s
+  (ab v0.9.0; vorher 2,6 s – höhere Kombos waren kaum zu schaffen)
   nach dem vorigen voll wird („Kombo x2“, „x3“ …). Steht als „+N Kombo“ im
   Sieg-Fenster; wird nicht mit dem Schwierigkeits-Faktor multipliziert.
 - Ein Bonus kostet also etwa 6–12 Level Spielzeit.
-- **Sterne** pro Level: 3 Sterne ohne Bonus beim ersten Versuch, je −1 für
-  Bonus-Einsatz bzw. weiteren Versuch (mindestens 1). Der beste Wert zählt;
+- **Sterne** pro Level (ab v0.9.0 nach **Zeit**; vorher nach Bonus-Einsatz und
+  Neustarts – die Zugzahl ist immer gleich, sie taugt nicht): Die Uhr läuft ab dem
+  ersten Zug, Pause/Fenster/Hintergrund zählen nicht. Richtzeit aus der Palettenzahl
+  (ein Bot, der die Lösung ohne Nachdenken tippt, braucht ≈ 0,3 s pro Palette):
+  3 Sterne ≤ Bot-Zeit × 1,25 + 10 s, 2 Sterne ≤ × 1,8 + 25 s (auf 5 s aufgerundet),
+  sonst 1 Stern. Im HUD stehen drei kleine Sterne mit der Restzeit bis zum nächsten
+  verlorenen Stern (die letzten 10 s rot). Im Sieg-Fenster: Zeit, „Neue Bestzeit!“,
+  Hinweis auf die Zeit für mehr Sterne. Bester Stern-Wert und Bestzeit werden gespeichert;
   Sterne pro Welt stehen auf dem Welt-Banner der Levelauswahl (max. 60).
 - **Tagesbonus**: 7-Tage-Serie 30 / 40 / 50 / 60 / 80 / 100 / 150 Münzen.
-  Ein ausgelassener Tag setzt die Serie zurück.
+  Ein ausgelassener Tag setzt die Serie zurück. Ab v0.9.0 Serien-Bonus: jeder 7. Tag
+  in Folge gibt zusätzlich **1 Ticket**; ab 2 Tagen steht „🔥 N Tage in Folge“ im Fenster.
+- **Quiz-Serie** (ab v0.9.0): richtige Antworten an aufeinanderfolgenden Tagen zählen
+  als Serie (🔥 im Quiz); jeder 7. richtige Tag in Folge gibt 1 Bonus-Ticket. Eine
+  falsche Antwort setzt die Serie zurück.
+- **Tageslevel** (ab v0.9.0, ab Level 21): jeden Tag ein sehr schweres Level – eines der
+  Boss-Level (jedes 10.), dessen Mechaniken der Spieler schon kennt, mit neu gemischten
+  Farben (Lösung bleibt gültig). Der ganze Tag dasselbe Level. Erster Sieg am Tag:
+  **1 Ticket + 50 Münzen**; nochmal spielen geht ohne Belohnung. Kein Einfluss auf den
+  Level-Fortschritt. Knopf „Tageslevel“ (Kalenderblatt) oben links im Menü.
+- **Erfolge** (ab v0.9.0): 11 Erfolge mit je 5 Stufen (Level geschafft, LKWs verladen,
+  Sterne, 3-Sterne-Level, höchste Kombo, sehr schwere Level, Level ohne Bonus,
+  Quiz richtig, Glücksrad-Drehungen, Tageslevel, Tage in Folge). Stufen werden mit
+  „🏆 Erfolg geschafft!“ gemeldet und in der Erfolge-Liste abgeholt: 50 / 100 / 200 /
+  400 / 800 Münzen, ab Stufe 3 zusätzlich 1 Ticket. Kachel „Erfolge“ im Menü mit Zähler.
 - **Schwere Level**: Level 10 und jedes x6-Level ab 16 sind „Schwer“ (Münzen ×1,5),
   jedes 10. Level ab 20 ist „Sehr schwer“ (×2). Kennzeichnung im Start-Banner,
   im HUD und in der Levelauswahl.
@@ -470,6 +491,23 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
    kann jederzeit den gesamten Levelbestand neu verifizieren.
 
 ## 9. Optik und Präsentation
+
+- **Ab v0.9.0**:
+  - **Levelauswahl als Weltkarte**: je Welt ein geschwungener Straßen-Weg (4 Level pro
+    Reihe, Schlangenlinie) über dem blassen Welt-Bild; geschaffte Strecke golden, ein
+    kleiner LKW wippt über dem aktuellen Level. Die alte Rasteransicht ist als
+    `showLevelsGrid` noch im Code (zum schnellen Zurückwechseln).
+  - **Sieg-Fenster**: Sterne knallen nacheinander ein, goldener Strahlenkranz hinter
+    den Sternen, Konfetti, Zeit und „Neue Bestzeit!“.
+  - **Erklär-Spotlight**: beim ersten Auftauchen einer Mechanik wird der Rest des Levels
+    abgedunkelt, ein goldener Ring mit Pfeil zeigt auf das neue Objekt (LKW, Tor,
+    Schranke, Ampel); das Erklärfenster rückt nach oben bzw. unten. Danach pulsiert der
+    Ring noch 2,6 s. **Lexikon** in den Optionen: alle schon gesehenen Erklärungen.
+  - **Menü lebt**: ein kleiner LKW und ein Gabelstapler fahren ab und zu über die Straße;
+    Tönung nach Tageszeit (Morgen, Abend, Nacht – nachts mit Scheinwerfer).
+  - **Spielstand sichern** (Optionen → Spielstand): Code kopieren oder als Datei
+    speichern, Code/Datei laden (mit Rückfrage; der alte Stand wird vorher lokal
+    gesichert). Code = „PR1Z:“ + Base64 des gzip-gepackten Spielstands.
 
 - Orientierung an der Spielweise von Bus Traffic Fever (Aufbau, Ablauf,
   Lesbarkeit), aber mit eigener Grafik, eigenem Namen und eigenen Leveln.

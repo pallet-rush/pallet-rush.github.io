@@ -4,6 +4,7 @@ import { VERSION } from './version.js';
 import { LEVELS } from './data/levels.js';
 import { Game } from './core/model.js';
 import { solve } from './core/solver.js';
+import { hasMechanic } from './core/generator.js';
 import { makeRng } from './core/rng.js';
 import { DIRS } from './core/constants.js';
 import { GameView } from './render/view.js';
@@ -151,7 +152,9 @@ let warnOn = false;
 let pending = false; // Bonus wartet auf Ende der Animationen
 let selecting = null; // 'crane' | 'forklift'
 let attempt = 1;      // Versuch im aktuellen Level (für Sterne)
-let usedBoosters = 0; // eingesetzte Boni im aktuellen Versuch (für Sterne)
+let usedBoosters = 0; // eingesetzte Boni im aktuellen Versuch (Erfolg „ohne Bonus“)
+let dailyRun = null;  // Tageslevel (ab v0.9.0): { day, src, lv }
+let playClock = null; // Spielzeit für die Zeit-Sterne: { ms, last, started }
 // Duell: { level, opp: { n, t, m, code } | null, t0, time, timer }
 let duel = null;
 // Live-Duell: { link, code, host, opp: { n, max }, round, ready, myTime, oppTime, oppProg, over, countdown }
@@ -164,6 +167,7 @@ function showMenu() {
   if (game) fadeScreen();
   stopLevelTimer();
   game = null;
+  dailyRun = null;
   endDuel();
   hideBanner();
   view.setInsets(0, 0);
@@ -184,10 +188,14 @@ function refreshMenu() {
   $('#version').textContent = 'v' + VERSION;
   refreshWheelBadge();
   refreshQuizBadge();
+  refreshDailyLvBadge();
+  refreshAchBadge();
+  menuDaytime();
 }
 
 // ---------- Level ----------
-function startLevel(n) {
+function startLevel(n, lvObj = null) {
+  if (!lvObj) dailyRun = null;
   hideModal();
   hideToast();
   if (n > LEVELS.length) {
@@ -198,7 +206,8 @@ function startLevel(n) {
   attempt = n === levelNo && game && game.status !== 'won' ? attempt + 1 : 1;
   usedBoosters = 0;
   levelNo = n;
-  game = new Game(LEVELS[n - 1]);
+  game = new Game(lvObj || LEVELS[n - 1]);
+  playClock = { ms: 0, last: 0, started: false };
   pending = false;
   setSelecting(null);
   $('#menu').classList.add('hidden');
@@ -210,6 +219,7 @@ function startLevel(n) {
   if (duel && !(duel.live && duel.t0)) resetDuelClock();
   setupLevelTimer();
   setHudLevel();
+  updateHudStars();
   updateCoins();
   refreshBoosters();
   measureInsets();
@@ -223,6 +233,7 @@ function startLevel(n) {
   updateProgress();
   if (coop) { setupCoopLevel(); return; }
   if (duel?.live) return;
+  if (dailyRun) { showBanner(n); return; }
   showIntros(n);
 }
 
@@ -234,6 +245,8 @@ function setHudLevel() {
     ? `<span class="duel-tag coop">${t('coopHud')}</span>${t('level')} ${levelNo}`
     : duel
     ? `<span class="duel-tag">${t('duelHud')}</span>${t('level')} ${levelNo}`
+    : dailyRun
+    ? `<span class="lv-cal"></span>${t('dailyLvTitle')}`
     : `${d === 'normal' ? '' : `<span class="lv-diff ${d}"></span>`}${t('level')} ${levelNo}`;
   el.title = d === 'normal' ? '' : t(d);
 }
@@ -266,7 +279,7 @@ function showBanner(n) {
   el.className = 'level-banner ' + d;
   const ty = LEVELS[n - 1]?.type;
   const tag = ty ? `<span class="lb-type ${ty}">${t('type_' + ty)}</span>` : '';
-  el.innerHTML = `<div class="lb-inner"><b>${t('level')} ${n}</b>${tag}${d === 'normal' ? '' : `<span class="lb-diff">${t(d)}</span><small>${t('hardBonus')} <span class="coin small"></span>×${DIFF_MULT[d]}</small>`}</div>`;
+  el.innerHTML = `<div class="lb-inner"><b>${dailyRun ? t('dailyLvTitle') : `${t('level')} ${n}`}</b>${tag}${d === 'normal' ? '' : `<span class="lb-diff">${t(d)}</span>${dailyRun ? `<small><span class="ticket"></span>+1 ${t('ticketWord')}</small>` : `<small>${t('hardBonus')} <span class="coin small"></span>×${DIFF_MULT[d]}</small>`}`}</div>`;
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(hideBanner, d === 'normal' ? 1500 : 2200);
   if (d !== 'normal') sfx.warn();
@@ -294,7 +307,7 @@ function fadeScreen() {
 function showIntros(n) {
   const queue = [];
   const mech = MECH_INTRO[n];
-  if (mech && !save.seenTips['m_' + mech]) queue.push({ key: 'm_' + mech, title: t('newMech'), text: t('mech_' + mech) });
+  if (mech && !save.seenTips['m_' + mech]) queue.push({ key: 'm_' + mech, title: t('newMech'), text: t('mech_' + mech), spot: mechSpot(mech) });
   for (const b of BOOSTERS) {
     if (b.unlock === n && !save.seenTips['b_' + b.key]) {
       queue.push({ key: 'b_' + b.key, title: t('boosterNew'), text: `${t('bdesc_' + b.key)}`, extra: `<img class="reward-ico" src="assets/boosters/${b.key}.png" alt=""><div class="reward">${t('booster_' + b.key)} <small>${t('boosterFree')}</small></div>` });
@@ -302,6 +315,7 @@ function showIntros(n) {
   }
   const next = () => {
     const tip = queue.shift();
+    view.setSpot(null);
     if (!tip) {
       hideModal();
       if (levelNo !== n || !game) return;
@@ -311,7 +325,13 @@ function showIntros(n) {
     }
     save.seenTips[tip.key] = true;
     writeSave(save);
-    showDialog({ title: tip.title, text: tip.text, html: tip.extra || '', actions: [{ label: t('gotIt'), cls: 'primary', fn: next }] });
+    let cls = '';
+    if (tip.spot) {
+      view.setSpot({ ...tip.spot, dim: true });
+      const sp = view.spotScreen();
+      cls = 'coach ' + (sp && sp.y > window.innerHeight * 0.5 ? 'coach-top' : 'coach-bottom');
+    }
+    showDialog({ title: tip.title, text: tip.text, html: tip.extra || '', cls, actions: [{ label: t('gotIt'), cls: 'primary', fn: () => { const sp = tip.spot; next(); if (sp && !queue.length) view.setSpot({ ...sp, dim: false, ms: 2600 }); } }] });
   };
   next();
 }
@@ -361,6 +381,7 @@ function handleTap(id) {
   if (res.ok) {
     if (duel && !duel.t0) startDuelClock();
     if (lvTimer && !lvTimer.started) lvTimer.started = true;
+    if (playClock && !playClock.started) { playClock.started = true; playClock.last = performance.now(); }
     if (hintShown) { hideToast(); hintShown = false; }
     updateGuide();
     hideBanner();
@@ -432,6 +453,9 @@ function handleWon() {
   setSelecting(null);
   if (coop) { coopEnd(true); return; }
   if (duel) { duelWon(); return; }
+  const ms = stopPlayClock();
+  noteWinStats();
+  if (dailyRun) { dailyWon(ms); return; }
   const rec = levelRecord(levelNo);
   const firstWin = !rec.won;
   const firstTry = firstWin && rec.fails === 0;
@@ -441,8 +465,12 @@ function handleWon() {
   const coinsBefore = save.coins;
   rec.won = true;
   if (!rec.best || game.moves < rec.best) rec.best = game.moves;
-  // Sterne: 3 = ohne Bonus und ohne Neustart, je ein Stern weniger für Bonus bzw. neuen Versuch
-  const stars = Math.max(1, 3 - (usedBoosters > 0 ? 1 : 0) - (attempt > 1 ? 1 : 0));
+  if (firstWin && usedBoosters === 0) save.stats.noBonus++;
+  // Sterne nach Zeit (ab v0.9.0; vorher nach Bonus-Einsatz und Neustarts)
+  const lims = starTimes(LEVELS[levelNo - 1]);
+  const stars = starsFor(ms, lims);
+  const newBest = rec.time != null && ms < rec.time;
+  rec.time = Math.min(rec.time ?? Infinity, ms);
   rec.stars = Math.max(rec.stars || 0, stars);
   save.coins += reward;
   // Ticket fürs Glücksrad: erster Sieg in einem sehr schweren Level (ab v0.7.7 nur dort)
@@ -458,10 +486,11 @@ function handleWon() {
   for (let k = 1; k <= stars; k++) setTimeout(() => sfx.coin(), 350 + k * 280);
   view.celebrate?.();
   updateProgress();
+  setTimeout(checkAch, 2600);
   showDialog({
     title: t('won'),
     cls: 'win',
-    html: `<div class="win-stars">${[1, 2, 3].map((k) => `<span class="star ${k <= stars ? 'on' : ''}" style="animation-delay:${0.25 + k * 0.28}s"></span>`).join('')}</div><img class="result-art" src="assets/win.png" alt=""><p>${stars < 3 ? t(usedBoosters > 0 ? 'starHintBooster' : 'starHintRetry') : t('wonText')}</p><div class="reward"><span class="coin"></span><span class="reward-num">+0</span>${firstTry ? ` <small>${t('firstTry')}</small>` : ''}${combos ? ` <small class="combo-tag">${fill(t('comboCoins'), { n: combos })}</small>` : ''}${diff !== 'normal' ? ` <small class="diff-tag ${diff}">${t(diff)} ×${DIFF_MULT[diff]}</small>` : ''}</div>${tickets ? `<div class="ticket-gain"><span class="ticket"></span>+${tickets} ${t(tickets > 1 ? 'ticketsWord' : 'ticketWord')}</div>` : ''}`,
+    html: `${winConfetti()}${winStarsHtml(stars)}<img class="result-art" src="assets/win.png" alt="">${timeLine(ms, stars, lims, newBest)}<div class="reward"><span class="coin"></span><span class="reward-num">+0</span>${firstTry ? ` <small>${t('firstTry')}</small>` : ''}${combos ? ` <small class="combo-tag">${fill(t('comboCoins'), { n: combos })}</small>` : ''}${diff !== 'normal' ? ` <small class="diff-tag ${diff}">${t(diff)} ×${DIFF_MULT[diff]}</small>` : ''}</div>${tickets ? `<div class="ticket-gain"><span class="ticket"></span>+${tickets} ${t(tickets > 1 ? 'ticketsWord' : 'ticketWord')}</div>` : ''}`,
     actions: [
       { label: t('next'), cls: 'primary pulse', fn: () => startLevel(levelNo + 1) },
       { label: t('menu'), fn: showMenu },
@@ -499,7 +528,8 @@ function handleLost(reason) {
   setSelecting(null);
   if (coop) { coopEnd(false); return; }
   if (duel) { duelLost(); return; }
-  levelRecord(levelNo).fails++;
+  stopPlayClock();
+  if (!dailyRun) levelRecord(levelNo).fails++;
   save.stats.lost++;
   writeSave(save);
   $('#warn').classList.add('hidden');
@@ -522,7 +552,7 @@ function handleLost(reason) {
       fn: () => continueWithRamp(def, free),
     });
   }
-  actions.push({ label: t('restart'), cls: canContinue ? '' : 'primary', fn: () => startLevel(levelNo) });
+  actions.push({ label: t('restart'), cls: canContinue ? '' : 'primary', fn: replayLevel });
   actions.push({ label: t('menu'), cls: 'quiet', fn: showMenu });
   showDialog({
     title: canContinue ? t('continueTitle') : reason === 'rush' || reason === 'time' ? t('lostRushTitle') : reason === 'cool' ? t('lostCoolTitle') : t('lost'),
@@ -550,11 +580,11 @@ function continueWithRamp(def, free) {
     sfx.coin();
   }
   // Fehlversuch zurücknehmen: es geht im selben Versuch weiter
-  const rec = levelRecord(levelNo);
-  rec.fails = Math.max(0, rec.fails - 1);
+  if (!dailyRun) { const rec = levelRecord(levelNo); rec.fails = Math.max(0, rec.fails - 1); }
   save.stats.lost = Math.max(0, save.stats.lost - 1);
   hideModal();
   game.status = 'playing';
+  if (playClock) playClock.last = performance.now();
   const ev = game.useExtraRamp();
   if (ev) consume('ramp', ev);
 }
@@ -566,11 +596,15 @@ function restartLevel() {
     if (live.host) coopStart(levelNo); else live.link.send({ type: 'resync' });
     return;
   }
-  if (game && game.moves > 0 && game.status === 'playing' && !duel) {
+  if (game && game.moves > 0 && game.status === 'playing' && !duel && !dailyRun) {
     levelRecord(levelNo).fails++;
     writeSave(save);
   }
-  startLevel(levelNo);
+  replayLevel();
+}
+// Gleiches Level nochmal (normales Level oder Tageslevel)
+function replayLevel() {
+  if (dailyRun) startDaily(); else startLevel(levelNo);
 }
 
 // ---------- Boni ----------
@@ -715,6 +749,7 @@ function showDialog({ title, text, html, actions = [], cls = '' }) {
   clearTimeout(modalTimer);
   const wasOpen = !m.classList.contains('hidden') && !m.classList.contains('closing');
   p.className = 'panel ' + cls;
+  m.classList.toggle('coach', /\bcoach\b/.test(cls));
   p.innerHTML = `<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}${html || ''}<div class="actions"></div>`;
   const box = p.querySelector('.actions');
   for (const a of actions) {
@@ -789,7 +824,11 @@ function showSettings(back) {
     html: row('sound', t('sound')) + row('music', t('music')) + row('vibration', t('vibration'), t('vibrationNote')) + row('symbols', t('symbols'))
       + `<div class="setting"><span>${t('language')}</span><div class="seg"><button data-lang="de" class="${lang === 'de' ? 'on' : ''}">DE</button><button data-lang="en" class="${lang === 'en' ? 'on' : ''}">EN</button></div></div>`
       + `<div class="vp-diag">v${VERSION} · ${vpDiag.mode}${vpDiag.ns ? '/ns' : ''} · ${vpDiag.w}×${vpDiag.ih} · fix ${vpDiag.fix} · vv ${vpDiag.vv} · ch ${vpDiag.ch} · scr ${vpDiag.sh} · gap ${vpDiag.gap}<br>${tapDiag()}</div>`,
-    actions: [{ label: t('back'), cls: 'primary', fn: () => (back ? back() : hideModal()) }],
+    actions: [
+      { label: t('lexTitle'), fn: () => showLex(() => showSettings(back)) },
+      { label: t('saveTitle'), fn: () => showSaveIO(() => showSettings(back)) },
+      { label: t('back'), cls: 'primary', fn: () => (back ? back() : hideModal()) },
+    ],
   });
   const p = $('#modal-panel');
   p.querySelectorAll('.switch').forEach((sw) => {
@@ -816,7 +855,68 @@ function showSettings(back) {
   });
 }
 
+// Levelauswahl als Weltkarte (ab v0.9.0): je Welt ein geschwungener Weg mit 4 Leveln
+// pro Reihe (Schlangenlinie), Welt-Bild im Hintergrund, LKW-Markierung am aktuellen Level.
+// Die frühere Rasteransicht steht darunter (showLevelsGrid), falls wir zurückwechseln.
+const MAP_COLS = 4, MAP_ROW = 84, MAP_TOP = 44;
+function mapPos(k) {
+  const r = Math.floor(k / MAP_COLS);
+  let c = k % MAP_COLS;
+  if (r % 2) c = MAP_COLS - 1 - c;
+  return { x: 14 + c * 24, y: MAP_TOP + r * MAP_ROW + (c % 2 ? 14 : 0), r, c };
+}
 function showLevels() {
+  let html = '';
+  for (let w = 0; w * WORLD_SIZE < LEVELS.length; w++) {
+    const first = w * WORLD_SIZE + 1;
+    const last = Math.min(LEVELS.length, (w + 1) * WORLD_SIZE);
+    const cnt = last - first + 1;
+    const got = Array.from({ length: cnt }, (_, k) => save.levels[first + k]?.stars || 0).reduce((a, b) => a + b, 0);
+    const rows = Math.ceil(cnt / MAP_COLS);
+    const H = MAP_TOP + (rows - 1) * MAP_ROW + 64;
+    const pts = Array.from({ length: cnt }, (_, k) => mapPos(k));
+    let d = `M${pts[0].x} ${pts[0].y}`;
+    for (let k = 1; k < cnt; k++) {
+      const a = pts[k - 1], b = pts[k];
+      if (a.r === b.r) d += ` L${b.x} ${b.y}`;
+      else { const side = a.c === MAP_COLS - 1 ? 1 : -1; d += ` C${a.x + side * 13} ${a.y} ${b.x + side * 13} ${b.y} ${b.x} ${b.y}`; }
+    }
+    const doneUpTo = pts.findIndex((_, k) => !save.levels[first + k]?.won);
+    let dDone = '';
+    const nDone = doneUpTo < 0 ? cnt : doneUpTo;
+    if (nDone > 0) {
+      dDone = `M${pts[0].x} ${pts[0].y}`;
+      for (let k = 1; k < Math.min(cnt, nDone + 1); k++) {
+        const a = pts[k - 1], b = pts[k];
+        if (a.r === b.r) dDone += ` L${b.x} ${b.y}`;
+        else { const side = a.c === MAP_COLS - 1 ? 1 : -1; dDone += ` C${a.x + side * 13} ${a.y} ${b.x + side * 13} ${b.y} ${b.x} ${b.y}`; }
+      }
+    }
+    html += `<section class="wmap" style="--wb:url('../assets/worlds/w${w + 1}.webp')"><div class="world-banner"><div class="wb-text"><small>${t('world')} ${w + 1}</small><b>${t('wname' + (w + 1))}</b></div><div class="wb-stars"><span class="star on"></span>${got}/${cnt * 3}</div></div>`
+      + `<div class="wmap-path level-grid" style="height:${H}px"><svg class="wmap-road" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="r-edge" d="${d}"/><path class="r-base" d="${d}"/>${dDone ? `<path class="r-done" d="${dDone}"/>` : ''}<path class="r-dash" d="${d}"/></svg>`;
+    for (let k = 0; k < cnt; k++) {
+      const i = first + k;
+      const p = pts[k];
+      const rec = save.levels[i];
+      const open = DEV || i <= save.maxLevel;
+      const dif = difficulty(i);
+      const cls = (rec?.won ? 'won' : i === save.level ? 'current' : '') + (dif !== 'normal' ? ' ' + dif : '');
+      const st = rec?.won ? `<span class="mini-stars">${[1, 2, 3].map((q) => `<i class="${q <= (rec.stars || 1) ? 'on' : ''}"></i>`).join('')}</span>` : '';
+      const badge = dif !== 'normal' ? `<span class="lv-diff" title="${t(dif)}"></span>` : '';
+      const here = i === Math.min(save.level, LEVELS.length) ? '<span class="wmap-here" aria-hidden="true"></span>' : '';
+      html += `<button data-l="${i}" class="wnode ${cls.trim()}" style="left:${p.x}%;top:${p.y}px" ${open ? '' : 'disabled'} aria-label="${t('level')} ${i}${dif !== 'normal' ? ' – ' + t(dif) : ''}">${i}${badge}${st}${here}</button>`;
+    }
+    html += '</div></section>';
+  }
+  html += `<div class="diff-legend"><span><i class="lv-diff hard"></i>${t('hard')}</span><span><i class="lv-diff vhard"></i>${t('vhard')}</span><span><span class="coin small"></span>${t('hardBonus')}</span></div><p class="quiz-info">${t('starsLegend')}</p>`;
+  showDialog({ title: t('levels'), cls: 'levels map', html, actions: [{ label: t('back'), fn: hideModal }] });
+  $('#modal-panel').querySelectorAll('[data-l]').forEach((b) => {
+    b.onclick = () => { unlockAudio(); goFullscreen(); endDuel(); startLevel(+b.dataset.l); };
+  });
+  const cur = $('#modal-panel').querySelector('.wnode.current') || $('#modal-panel').querySelector('.wmap-here')?.parentElement;
+  if (cur) cur.scrollIntoView({ block: 'center' });
+}
+function showLevelsGrid() {
   let html = '';
   for (let w = 0; w * WORLD_SIZE < LEVELS.length; w++) {
     const got = Array.from({ length: WORLD_SIZE }, (_, k) => save.levels[w * WORLD_SIZE + k + 1]?.stars || 0).reduce((a, b) => a + b, 0);
@@ -848,6 +948,376 @@ function goFullscreen() {
   }
 }
 
+// ---------- Zeit-Sterne (ab v0.9.0) ----------
+// Sterne gibt es für die Spielzeit ab dem ersten Zug; offene Fenster (Pause, Erklärungen)
+// und Hintergrund zählen nicht. Richtzeit aus der Palettenzahl: Ein Bot, der die Lösung
+// ohne Nachdenken tippt, braucht etwa 0,3 s pro Palette (das Beladen ist der Engpass).
+// 3 Sterne: Bot-Zeit × 1,25 + 10 s, 2 Sterne: × 1,8 + 25 s (auf 5 s aufgerundet).
+function starTimes(lv) {
+  const bot = (lv?.supply?.length || 120) * 0.3;
+  const r5 = (x) => Math.ceil(x / 5) * 5 * 1000;
+  return [r5(bot * 1.25 + 10), r5(bot * 1.8 + 25)];
+}
+function starsFor(ms, [t3, t2]) { return ms <= t3 ? 3 : ms <= t2 ? 2 : 1; }
+function tickPlayClock() {
+  const c = playClock;
+  if (!c || !game) return;
+  const now = performance.now();
+  if (c.started) {
+    const run = game.status === 'playing' && !modalOpen() && !document.hidden;
+    if (run && c.last) c.ms += Math.min(1000, now - c.last);
+    c.last = now;
+  }
+  updateHudStars();
+}
+function stopPlayClock() {
+  tickPlayClock();
+  if (!playClock) return 0;
+  playClock.started = false;
+  return playClock.ms;
+}
+setInterval(tickPlayClock, 200);
+// HUD: drei kleine Sterne und die Restzeit bis zum nächsten verlorenen Stern
+function updateHudStars() {
+  const el = $('#hud-stars');
+  if (!el) return;
+  const show = !!game && !!playClock && !duel && !coop && !lvTimer;
+  el.classList.toggle('hidden', !show);
+  if (!show) return;
+  const lims = starTimes(dailyRun ? dailyRun.lv : LEVELS[levelNo - 1]);
+  const ms = playClock.ms;
+  const st = starsFor(ms, lims);
+  if (el.dataset.s && +el.dataset.s > st) { el.classList.remove('drop'); void el.offsetWidth; el.classList.add('drop'); }
+  el.dataset.s = st;
+  el.querySelectorAll('.hs-st i').forEach((i, k) => i.classList.toggle('on', k < st));
+  const left = st === 3 ? lims[0] - ms : lims[1] - ms;
+  $('#hud-stars-t').textContent = st === 1 ? fmtClock(ms) : fmtClock(left + 999);
+  el.classList.toggle('urgent', st > 1 && left < 10000 && playClock.started);
+}
+function winStarsHtml(stars) {
+  return `<div class="win-stars">${[1, 2, 3].map((k) => `<span class="star ${k <= stars ? 'on' : ''}" style="animation-delay:${0.25 + k * 0.28}s"></span>`).join('')}</div>`;
+}
+function timeLine(ms, stars, lims, newBest) {
+  const next = stars === 3 ? t('starAll') : fill(t(stars === 2 ? 'starNext3' : 'starNext2'), { t: fmtClock(stars === 2 ? lims[0] : lims[1]) });
+  return `<p class="win-time"><span class="wt-clock"></span>${fill(t('starTime'), { t: fmtTime(ms) })}${newBest ? ` <span class="new-best">${t('newBest')}</span>` : ''}</p><p class="win-next">${next}</p>`;
+}
+// Konfetti im Gewinn-Fenster (nutzt die Konfetti-Teile des Glücksrads)
+function winConfetti() {
+  const cols = ['#ffd23f', '#ff5a5f', '#3ec46d', '#4aa8ff', '#b06cff', '#ff9f1c'];
+  let h = '';
+  for (let i = 0; i < 26; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
+    const d = 80 + Math.random() * 110;
+    h += `<i class="fx-conf${i % 3 === 0 ? ' r' : ''}" style="--x:${(Math.cos(a) * d).toFixed(0)}px;--y:${(Math.sin(a) * d).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--c:${cols[i % cols.length]};--d:${(0.3 + Math.random() * 0.5).toFixed(2)}s"></i>`;
+  }
+  return `<div class="win-conf" aria-hidden="true">${h}</div>`;
+}
+function noteWinStats() {
+  if (!game) return;
+  save.stats.trucks = (save.stats.trucks || 0) + game.trucks.length;
+  save.stats.maxCombo = Math.max(save.stats.maxCombo || 0, view.maxCombo || 0);
+}
+
+// ---------- Tageslevel (ab v0.9.0) ----------
+// Jeden Tag ein sehr schweres Level: eines der Boss-Level (jedes 10. Level), dessen
+// Mechaniken der Spieler schon kennt, mit neu gemischten Farben. Gleiches Level für den
+// ganzen Tag. Der erste Sieg am Tag bringt 1 Ticket und Münzen; nochmal spielen geht.
+const DAILY_LV_FROM = 21;
+const DAILY_LV_COINS = 50;
+const MECHS = ['hidden', 'gate', 'barrier', 'rush', 'trailer', 'chain', 'covered', 'turntable', 'special', 'light', 'convoy', 'cool'];
+function strHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function mechIntroAt(m) {
+  for (const [n, k] of Object.entries(MECH_INTRO)) if (k === m) return +n;
+  return 0;
+}
+function dailyLevel(day = dayKey()) {
+  const max = save.maxLevel;
+  const known = (lv) => MECHS.every((m) => mechIntroAt(m) <= max || !hasMechanic(lv, m)) && (!lv.type || mechIntroAt(lv.type) <= max);
+  // nicht weit über dem eigenen Fortschritt (sonst wäre es nur schwerer, nicht spannender)
+  let pool = LEVELS.filter((lv) => difficulty(lv.id) === 'vhard' && lv.id <= max + 10 && known(lv));
+  if (!pool.length) pool = [LEVELS[19]];
+  const rng = makeRng(strHash('daily:' + day));
+  const src = pool[Math.floor(rng.next() * pool.length)];
+  const perm = [0, 1, 2, 3, 4, 5, 6, 7];
+  for (let i = 7; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  const pc = (c) => (c < 8 ? perm[c] : c);
+  const supply = Array.from(src.supply, (ch) => {
+    const k = ch.charCodeAt(0);
+    return k >= 97 ? String.fromCharCode(97 + pc(k - 97)) : String(pc(k - 48));
+  }).join('');
+  const recolor = (tr) => ({ ...tr, c: pc(tr.c), ...(tr.c2 != null ? { c2: pc(tr.c2) } : {}) });
+  const trucks = src.trucks.map(recolor);
+  const gates = src.gates?.map((g) => ({ ...g, q: g.q.map(recolor) }));
+  return { day, src: src.id, lv: { ...src, trucks, supply, ...(gates ? { gates } : {}) } };
+}
+function dailyLvOpen() { return DEV || save.maxLevel >= DAILY_LV_FROM; }
+function dailyLvDone() { return save.dailyLv.last === dayKey(); }
+function refreshDailyLvBadge() {
+  const b = $('#daily-badge');
+  if (!b) return;
+  const on = dailyLvOpen() && !dailyLvDone();
+  b.innerHTML = on ? '<span class="cap-mid">!</span>' : '';
+  b.classList.toggle('hidden', !on);
+  $('#btn-daily').classList.toggle('ready', on);
+  $('#btn-daily').classList.toggle('locked', !dailyLvOpen());
+}
+function calHtml() {
+  const d = new Date();
+  return `<div class="daily-cal"><small>${d.toLocaleDateString(getLang(), { month: 'short' })}</small><b>${d.getDate()}</b></div>`;
+}
+function showDailyLv() {
+  if (!dailyLvOpen()) {
+    showDialog({ title: t('dailyLvTitle'), cls: 'daily-dlg', html: `${calHtml()}<p>${fill(t('dailyLvLocked'), { n: DAILY_LV_FROM })}</p>`, actions: [{ label: t('close'), fn: hideModal }] });
+    return;
+  }
+  const done = dailyLvDone();
+  showDialog({
+    title: t('dailyLvTitle'),
+    cls: 'daily-dlg',
+    html: `${calHtml()}<p>${done ? t('dailyLvDone') : t('dailyLvText')}</p>${done ? '' : `<div class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')} <span class="coin small"></span>+${DAILY_LV_COINS}</div>`}<p class="quiz-info">${fill(t('dailyLvStats'), { n: save.dailyLv.won })}</p>`,
+    actions: [
+      { label: done ? t('dailyLvAgain') : t('dailyLvStart'), cls: done ? '' : 'primary pulse', fn: () => { unlockAudio(); goFullscreen(); endDuel(); startDaily(); } },
+      { label: t('close'), cls: 'quiet', fn: hideModal },
+    ],
+  });
+}
+function startDaily() {
+  const d = dailyLevel();
+  dailyRun = d;
+  startLevel(d.src, d.lv);
+}
+function dailyWon(ms) {
+  const first = !dailyLvDone();
+  const lims = starTimes(dailyRun.lv);
+  const stars = starsFor(ms, lims);
+  const coinsBefore = save.coins;
+  if (first) {
+    save.dailyLv.last = dayKey();
+    save.dailyLv.won++;
+    save.wheel.tickets++;
+    save.coins += DAILY_LV_COINS;
+  }
+  save.stats.won++;
+  writeSave(save);
+  $('#warn').classList.add('hidden');
+  sfx.win();
+  for (let k = 1; k <= stars; k++) setTimeout(() => sfx.coin(), 350 + k * 280);
+  view.celebrate?.();
+  updateProgress();
+  setTimeout(checkAch, 2600);
+  showDialog({
+    title: t('dailyLvWon'),
+    cls: 'win',
+    html: `${winConfetti()}${winStarsHtml(stars)}<img class="result-art" src="assets/win.png" alt="">${timeLine(ms, stars, lims, false)}${first ? `<div class="reward"><span class="coin"></span><span class="reward-num">+0</span></div><div class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')}</div>` : ''}`,
+    actions: [
+      { label: t('menu'), cls: 'primary', fn: showMenu },
+      { label: t('dailyLvAgain'), fn: startDaily },
+    ],
+  });
+  if (first) {
+    setTimeout(() => {
+      countUp($('#modal-panel .reward-num'), 0, DAILY_LV_COINS, 700, (v) => '+' + v);
+      countUp($('#hud-coins'), coinsBefore, save.coins, 700);
+      countUp($('#menu-coins'), coinsBefore, save.coins, 700);
+    }, 450 + stars * 280);
+  }
+}
+
+// ---------- Erfolge (ab v0.9.0) ----------
+// Jeder Erfolg hat 5 Stufen. Erreichte Stufen holt man in der Erfolge-Liste ab:
+// Münzen je Stufe (ACH_REWARD), ab Stufe 3 zusätzlich 1 Glücksrad-Ticket.
+const ACH_REWARD = [50, 100, 200, 400, 800];
+const wonLevels = () => Object.values(save.levels).filter((r) => r.won);
+const ACH = [
+  { k: 'levels', ico: '🏁', tiers: [10, 50, 150, 400, 1000], val: () => wonLevels().length },
+  { k: 'trucks', ico: '🚚', tiers: [100, 500, 2000, 6000, 15000], val: () => save.stats.trucks },
+  { k: 'stars', ico: '⭐', tiers: [30, 150, 450, 1500, 3000], val: () => wonLevels().reduce((a, r) => a + (r.stars || 0), 0) },
+  { k: 'perfect', ico: '🌟', tiers: [10, 50, 200, 500, 1000], val: () => wonLevels().filter((r) => r.stars >= 3).length },
+  { k: 'combo', ico: '⚡', tiers: [3, 5, 7, 9, 12], val: () => save.stats.maxCombo },
+  { k: 'boss', ico: '👑', tiers: [3, 10, 30, 60, 99], val: () => Object.entries(save.levels).filter(([n, r]) => r.won && difficulty(+n) === 'vhard').length },
+  { k: 'nobonus', ico: '💪', tiers: [10, 50, 200, 500, 1000], val: () => save.stats.noBonus },
+  { k: 'quiz', ico: '🧠', tiers: [3, 10, 30, 100, 365], val: () => save.quiz.right },
+  { k: 'wheel', ico: '🎡', tiers: [5, 20, 50, 150, 365], val: () => save.wheel.spins },
+  { k: 'daily', ico: '📅', tiers: [1, 7, 30, 100, 365], val: () => save.dailyLv.won },
+  { k: 'streak', ico: '🔥', tiers: [3, 7, 14, 30, 100], val: () => save.stats.maxStreak },
+];
+function achState(a) {
+  const v = a.val() || 0;
+  const reached = a.tiers.filter((x) => v >= x).length;
+  if (!save.ach[a.k]) save.ach[a.k] = { c: 0, n: reached }; // Bestandsspieler: abholbar, aber ohne Meldungsflut
+  return { v, reached, st: save.ach[a.k] };
+}
+function achClaimable() {
+  return ACH.reduce((sum, a) => { const s = achState(a); return sum + Math.max(0, s.reached - s.st.c); }, 0);
+}
+function refreshAchBadge() {
+  const b = $('#ach-badge');
+  if (!b) return;
+  const n = achClaimable();
+  b.innerHTML = n ? `<span class="cap-mid">${n}</span>` : '';
+  b.classList.toggle('hidden', !n);
+}
+// Neue Stufen melden (nach Siegen, Quiz, Glücksrad, Tageslevel)
+function checkAch() {
+  const news = [];
+  for (const a of ACH) {
+    const s = achState(a);
+    if (s.reached > s.st.n) { news.push(`${a.ico} ${t('ach_' + a.k)}: ${a.tiers[s.reached - 1]}`); s.st.n = s.reached; }
+  }
+  if (!news.length) return;
+  writeSave(save);
+  refreshAchBadge();
+  news.forEach((msg, i) => setTimeout(() => { if (!game || game.status !== 'playing') { toast(`🏆 ${t('achUnlocked')} ${msg}`, 2400); sfx.coin(); } }, i * 2600));
+}
+function showAch() {
+  const rows = ACH.map((a) => {
+    const { v, reached, st } = achState(a);
+    const done = reached >= a.tiers.length;
+    const next = a.tiers[Math.min(reached, a.tiers.length - 1)];
+    const pct = done ? 100 : Math.min(100, (v / next) * 100);
+    const claim = st.c < reached;
+    return `<div class="ach${claim ? ' can' : ''}${done ? ' done' : ''}"><span class="ach-ico">${a.ico}</span><div class="ach-body"><b>${t('ach_' + a.k)}</b><div class="ach-medals">${a.tiers.map((x, i) => `<i class="${i < st.c ? 'got' : i < reached ? 'on' : ''}"></i>`).join('')}</div><div class="ach-bar"><i style="width:${pct.toFixed(1)}%"></i><span>${done ? t('achDone') : `${Math.min(v, next)} / ${next}`}</span></div></div>${claim ? `<button class="btn primary ach-claim" data-k="${a.k}"><span class="coin small"></span>+${ACH_REWARD[st.c]}${st.c >= 2 ? '<span class="ticket"></span>' : ''}</button>` : ''}</div>`;
+  }).join('');
+  showDialog({ title: t('achTitle'), cls: 'ach-dlg', html: `<div class="ach-list">${rows}</div>`, actions: [{ label: t('close'), cls: 'primary', fn: () => { hideModal(); refreshMenu(); } }] });
+  $('#modal-panel').querySelectorAll('.ach-claim').forEach((b) => {
+    b.onclick = () => {
+      const a = ACH.find((x) => x.k === b.dataset.k);
+      const s = achState(a);
+      if (s.st.c >= s.reached) return;
+      const before = save.coins;
+      save.coins += ACH_REWARD[s.st.c];
+      if (s.st.c >= 2) save.wheel.tickets++;
+      s.st.c++;
+      writeSave(save);
+      sfx.coin(); vibrate(20);
+      const top = $('#modal-panel').scrollTop;
+      showAch();
+      $('#modal-panel').scrollTop = top;
+      $('#modal-panel').classList.remove('swap');
+      countUp($('#menu-coins'), before, save.coins, 600);
+      refreshAchBadge();
+      refreshWheelBadge();
+    };
+  });
+}
+
+// ---------- Lexikon (ab v0.9.0) ----------
+// Alle schon gesehenen Erklärungen zum Nachlesen
+function showLex(back) {
+  const items = Object.entries(MECH_INTRO).sort((a, b) => a[0] - b[0])
+    .filter(([, m]) => save.seenTips['m_' + m])
+    .map(([n, m]) => `<div class="lex-item"><small>${t('level')} ${n}</small><p>${t('mech_' + m)}</p></div>`).join('');
+  showDialog({
+    title: t('lexTitle'),
+    cls: 'lex-dlg',
+    html: `<p>${items ? t('lexText') : t('lexEmpty')}</p><div class="lex-list">${items}</div>`,
+    actions: [{ label: t('back'), cls: 'primary', fn: back }],
+  });
+}
+
+// ---------- Spielstand sichern (ab v0.9.0) ----------
+// Code = "PR1Z:" + Base64 des gzip-gepackten Spielstands (ohne CompressionStream: "PR1:" ungepackt).
+const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+async function gz(bytes, de) {
+  const st = new Blob([bytes]).stream().pipeThrough(de ? new DecompressionStream('gzip') : new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function exportCode() {
+  const raw = new TextEncoder().encode(JSON.stringify(save));
+  if (window.CompressionStream) { try { return 'PR1Z:' + toB64(await gz(raw)); } catch {} }
+  return 'PR1:' + toB64(raw);
+}
+async function parseSaveText(txt) {
+  txt = String(txt || '').trim();
+  let data;
+  if (txt.startsWith('{')) data = JSON.parse(txt);
+  else {
+    const m = txt.replace(/\s+/g, '').match(/^(PR1Z?):([A-Za-z0-9+/=]+)$/);
+    if (!m) throw new Error('bad');
+    let bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+    if (m[1] === 'PR1Z') bytes = await gz(bytes, true);
+    data = JSON.parse(new TextDecoder().decode(bytes));
+  }
+  if (!data || typeof data !== 'object' || typeof data.level !== 'number' || typeof data.levels !== 'object') throw new Error('bad');
+  return data;
+}
+function askImport(data, back) {
+  showDialog({
+    title: t('saveImport'),
+    text: fill(t('saveConfirm'), { a: save.level, b: data.level }),
+    actions: [
+      { label: t('saveReplace'), cls: 'primary', fn: () => {
+        try { localStorage.setItem('palletrush.save.before-import.' + Date.now(), JSON.stringify(save)); } catch {}
+        writeSave(data);
+        toast(t('saveDone'));
+        setTimeout(() => location.reload(), 600);
+      } },
+      { label: t('cancel'), cls: 'quiet', fn: back },
+    ],
+  });
+}
+async function showSaveIO(back) {
+  const code = await exportCode();
+  showDialog({
+    title: t('saveTitle'),
+    cls: 'save-dlg',
+    html: `<p>${t('saveText')}</p><textarea id="sv-out" class="save-code" readonly rows="3"></textarea><div class="save-row"><button class="btn" id="sv-copy">${t('saveExport')}</button><button class="btn" id="sv-file">${t('saveFile')}</button></div><h3>${t('saveImport')}</h3><textarea id="sv-in" class="save-code" rows="3" placeholder="${t('savePaste')}"></textarea><div class="save-row"><button class="btn" id="sv-load">${t('saveLoadCode')}</button><button class="btn" id="sv-pick">${t('saveLoadFile')}</button></div><input type="file" id="sv-input" accept=".txt,.json,text/plain,application/json" hidden>`,
+    actions: [{ label: t('back'), cls: 'primary', fn: back }],
+  });
+  const out = $('#sv-out');
+  out.value = code;
+  $('#sv-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); } catch { out.select(); document.execCommand?.('copy'); }
+    toast(t('saveCopied'));
+  };
+  $('#sv-file').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+    a.download = `pallet-rush-${dayKey()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+  const tryLoad = async (txt) => {
+    try { askImport(await parseSaveText(txt), () => showSaveIO(back)); } catch { toast(t('saveBad'), 1800); sfx.noRamp(); }
+  };
+  $('#sv-load').onclick = () => tryLoad($('#sv-in').value);
+  $('#sv-pick').onclick = () => $('#sv-input').click();
+  $('#sv-input').onchange = async (e) => { const f = e.target.files?.[0]; if (f) tryLoad(await f.text()); };
+}
+
+// ---------- Erklär-Spotlight (ab v0.9.0) ----------
+// Beim ersten Auftauchen einer Mechanik zeigt ein Lichtkegel im Level auf das neue Objekt.
+const MECH_TRUCK = {
+  hidden: (x) => x.h, rush: (x) => x.r, trailer: (x) => x.s === 'T', chain: (x) => x.k !== undefined,
+  turntable: (x) => x.tt, special: (x) => x.s === 'X', convoy: (x) => x.v !== undefined, cool: (x) => x.f,
+};
+function mechSpot(m) {
+  if (!game) return null;
+  const lv = LEVELS[levelNo - 1];
+  if (MECH_TRUCK[m]) {
+    const i = lv.trucks.findIndex(MECH_TRUCK[m]);
+    return i >= 0 ? { id: i } : null;
+  }
+  if (m === 'gate' && game.gates?.length) return { gx: game.gates[0].x + 0.5, gy: game.gates[0].y + 0.5 };
+  if (m === 'light' && game.lights?.length) return { gx: game.lights[0].x + 0.5, gy: game.lights[0].y + 0.5 };
+  if (m === 'barrier' && game.barriers?.length) { const [x, y] = game.barriers[0].cells[0]; return { gx: x + 0.5, gy: y + 0.5 }; }
+  return null;
+}
+
+// ---------- Menü: Tageszeit (ab v0.9.0) ----------
+function menuDaytime() {
+  const h = new Date().getHours();
+  const dt = h >= 21 || h < 5 ? 'night' : h < 8 ? 'dawn' : h >= 18 ? 'dusk' : 'day';
+  const m = $('#menu');
+  m.classList.remove('dt-night', 'dt-dawn', 'dt-dusk', 'dt-day');
+  m.classList.add('dt-' + dt);
+}
+
 // ---------- Verkabelung ----------
 $('#btn-play').onclick = () => { unlockAudio(); goFullscreen(); endDuel(); startLevel(Math.min(save.level, LEVELS.length)); };
 $('#btn-duel').onclick = () => { unlockAudio(); showDuelMenu(); };
@@ -855,6 +1325,8 @@ $('#btn-levels').onclick = () => { unlockAudio(); showLevels(); };
 $('#btn-settings').onclick = () => { unlockAudio(); showSettings(); };
 $('#btn-wheel').onclick = () => { unlockAudio(); showWheel(); };
 $('#btn-quiz').onclick = () => { unlockAudio(); showQuiz(); };
+$('#btn-daily').onclick = () => { unlockAudio(); showDailyLv(); };
+$('#btn-ach').onclick = () => { unlockAudio(); showAch(); };
 $('#btn-pause').onclick = () => showPause();
 $('#btn-restart').onclick = () => restartLevel();
 // Ein zentraler UI-Klickton für alle Buttons (Menü, Dialoge, Pause, Levelauswahl, Boni)
@@ -870,6 +1342,9 @@ document.addEventListener('visibilitychange', () => suspendAudio(document.hidden
 window.addEventListener('resize', () => { applyOrient(); if (game) measureInsets(); });
 
 unlockBoosters();
+// ab v0.9.0: Zähler für Erfolge bei bestehenden Spielständen schätzen
+if (!save.stats.trucks) save.stats.trucks = Object.entries(save.levels).reduce((a, [n, r]) => a + (r.won ? LEVELS[n - 1]?.trucks.length || 0 : 0), 0);
+save.stats.maxStreak = Math.max(save.stats.maxStreak || 0, save.daily.streak || 0);
 writeSave(save);
 showMenu();
 const incomingDuel = readDuelLink();
@@ -957,12 +1432,16 @@ function checkDaily() {
   y.setDate(y.getDate() - 1);
   const streak = d.last === dayKey(y) ? d.streak + 1 : 1;
   const idx = Math.min(streak, DAILY.length) - 1;
-  const days = DAILY.map((c, i) => `<div class="day ${i < idx ? 'done' : i === idx ? 'today' : ''}"><small>${t('day')} ${i + 1}</small><span class="coin"></span><b>${c}</b></div>`).join('');
+  const bonusTicket = streak % 7 === 0;
+  const days = DAILY.map((c, i) => `<div class="day ${i < idx ? 'done' : i === idx ? 'today' : ''}"><small>${t('day')} ${i + 1}</small><span class="coin"></span><b>${c}</b>${i === DAILY.length - 1 ? '<span class="ticket day-ticket"></span>' : ''}</div>`).join('');
   showDialog({
     title: t('dailyTitle'),
-    html: `<p>${t('dailyText')}</p><div class="daily-row">${days}</div>`,
-    actions: [{ label: `${t('collect')} +${DAILY[idx]}`, cls: 'primary', fn: () => {
+    html: `${streak > 1 ? `<div class="streak-flame">🔥 ${fill(t('streakTitle'), { n: streak })}</div>` : ''}<p>${t('dailyText')}</p><div class="daily-row">${days}</div><p class="quiz-info">${t('streakTicket')}</p>`,
+    actions: [{ html: `${t('collect')} +${DAILY[idx]}${bonusTicket ? ' <span class="ticket"></span>+1' : ''}`, cls: 'primary', fn: () => {
       save.daily = { last: today, streak };
+      save.stats.maxStreak = Math.max(save.stats.maxStreak || 0, streak);
+      if (bonusTicket) save.wheel.tickets++;
+      setTimeout(checkAch, 1200);
       save.coins += DAILY[idx];
       writeSave(save);
       sfx.coin();
@@ -1097,6 +1576,7 @@ function spinWheel() {
     updateWheelUi(`<b class="wheel-prize ${s.k === 'none' ? 'none' : ''}">${prizeText(s)}${lockNote}</b><br>`);
     refreshWheelBadge();
     if (s.k === 'coins') countUp($('#menu-coins'), coinsBefore, save.coins, 700);
+    setTimeout(checkAch, 2800);
   }, 4300);
 }
 // Ergebnis-Effekt über dem Rad. Gewinn: Strahlenkranz, Preis-Karte springt auf,
@@ -1153,7 +1633,7 @@ function refreshQuizBadge() {
 const escHtml = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function quizStats() {
   const q = save.quiz;
-  return `<p class="quiz-info"><span class="ticket"></span> ${save.wheel.tickets} ${t(save.wheel.tickets === 1 ? 'ticketWord' : 'ticketsWord')} · ${fill(t('quizScore'), { r: q.right, n: q.total })}</p>`;
+  return `<p class="quiz-info"><span class="ticket"></span> ${save.wheel.tickets} ${t(save.wheel.tickets === 1 ? 'ticketWord' : 'ticketsWord')} · ${fill(t('quizScore'), { r: q.right, n: q.total })}${q.streak > 0 ? ` · 🔥 ${q.streak}` : ''}</p>`;
 }
 async function showQuiz() {
   if (!quizOpen()) {
@@ -1184,7 +1664,7 @@ async function showQuiz() {
   showDialog({
     title: t('quizTitle'),
     cls: 'quiz-dlg',
-    html: `<p class="quiz-q">${escHtml(q[o])}</p><div class="quiz-ans">${answers.map((a, i) => `<button class="btn quiz-a" data-i="${i}">${escHtml(a.txt)}</button>`).join('')}</div><p class="quiz-info" id="quiz-info">${t('quizHint')}</p>`,
+    html: `<p class="quiz-q">${escHtml(q[o])}</p><div class="quiz-ans">${answers.map((a, i) => `<button class="btn quiz-a" data-i="${i}">${escHtml(a.txt)}</button>`).join('')}</div><p class="quiz-info" id="quiz-info">${t('quizHint')}<br><small>${t('quizStreakHint')}</small></p>`,
     actions: [{ label: t('close'), cls: 'quiz-close', fn: () => { hideModal(); refreshMenu(); } }],
   });
   document.querySelectorAll('#modal-panel .quiz-a').forEach((b) => { b.onclick = () => answerQuiz(+b.dataset.i, answers); });
@@ -1195,8 +1675,19 @@ function answerQuiz(i, answers) {
   // Sofort speichern: kein zweiter Versuch durch Neuladen
   save.quiz.last = dayKey();
   save.quiz.total++;
-  if (ok) { save.quiz.right++; save.wheel.tickets++; }
+  let streakBonus = false;
+  if (ok) {
+    save.quiz.right++;
+    save.wheel.tickets++;
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    save.quiz.streak = save.quiz.lastRight === dayKey(y) ? (save.quiz.streak || 0) + 1 : 1;
+    save.quiz.lastRight = dayKey();
+    streakBonus = save.quiz.streak % 7 === 0;
+    if (streakBonus) save.wheel.tickets++;
+  } else save.quiz.streak = 0;
   writeSave(save);
+  setTimeout(checkAch, 1500);
   document.querySelectorAll('#modal-panel .quiz-a').forEach((b, k) => {
     b.disabled = true;
     if (answers[k].ok) b.classList.add('right');
@@ -1205,7 +1696,7 @@ function answerQuiz(i, answers) {
   const info = $('#quiz-info');
   if (info) {
     info.innerHTML = ok
-      ? `<b class="quiz-res ok">${t('quizRight')}</b><span class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')}</span>`
+      ? `<b class="quiz-res ok">${t('quizRight')}</b><span class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')}</span>${save.quiz.streak > 1 ? `<span class="streak-flame small">🔥 ${fill(t('quizStreak'), { n: save.quiz.streak })}</span>` : ''}${streakBonus ? `<span class="ticket-gain bonus"><span class="ticket"></span>${t('quizStreakBonus')}</span>` : ''}`
       : `<b class="quiz-res">${t('quizWrong')}</b>`;
     info.insertAdjacentHTML('afterend', quizStats());
   }
@@ -1243,7 +1734,7 @@ function coinBurst(target) {
 }
 
 // Für Tests in der Konsole
-window.__pr = { get game() { return game; }, get duel() { return duel; }, get live() { return live; }, liveHost, liveJoin, startDuel, duelCode, view, startLevel, get save() { return save; }, onBooster: (k) => onBooster(BOOSTERS.find((b) => b.key === k)) };
+window.__pr = { dailyLevel, showAch, showDailyLv, get game() { return game; }, get duel() { return duel; }, get live() { return live; }, liveHost, liveJoin, startDuel, duelCode, view, startLevel, get save() { return save; }, onBooster: (k) => onBooster(BOOSTERS.find((b) => b.key === k)) };
 
 // ---------- Duell per Link ----------
 // Ein Spieler schafft ein Level auf Zeit und schickt einen Link mit Level, Zeit, Zügen
