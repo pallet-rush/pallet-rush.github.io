@@ -28,6 +28,7 @@ const CORE = [
   'js/core/rng.js',
   'js/core/solver.js',
   'js/data/levels.js',
+  'js/data/quiz.js',
   'js/render/draw.js',
   'js/render/props.js',
   'js/render/vehicles.js',

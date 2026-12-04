@@ -4,6 +4,7 @@ import { VERSION } from './version.js';
 import { LEVELS } from './data/levels.js';
 import { Game } from './core/model.js';
 import { solve } from './core/solver.js';
+import { makeRng } from './core/rng.js';
 import { DIRS } from './core/constants.js';
 import { GameView } from './render/view.js';
 import { WORLD_SIZE } from './render/themes.js';
@@ -182,6 +183,7 @@ function refreshMenu() {
   $('#play-level').textContent = `${t('level')} ${Math.min(save.level, LEVELS.length)}`;
   $('#version').textContent = 'v' + VERSION;
   refreshWheelBadge();
+  refreshQuizBadge();
 }
 
 // ---------- Level ----------
@@ -852,6 +854,7 @@ $('#btn-duel').onclick = () => { unlockAudio(); showDuelMenu(); };
 $('#btn-levels').onclick = () => { unlockAudio(); showLevels(); };
 $('#btn-settings').onclick = () => { unlockAudio(); showSettings(); };
 $('#btn-wheel').onclick = () => { unlockAudio(); showWheel(); };
+$('#btn-quiz').onclick = () => { unlockAudio(); showQuiz(); };
 $('#btn-pause').onclick = () => showPause();
 $('#btn-restart').onclick = () => restartLevel();
 // Ein zentraler UI-Klickton für alle Buttons (Menü, Dialoge, Pause, Levelauswahl, Boni)
@@ -972,16 +975,17 @@ function checkDaily() {
 
 // ---------- Glücksrad ----------
 // Einmal am Tag gratis drehen; jedes weitere Mal kostet ein Ticket (gibt es für den
-// ersten Sieg in schweren Leveln). Gewinne: Münzen, Boni oder eine Niete.
+// ersten Sieg in sehr schweren Leveln und für die richtige Antwort im Tagesquiz).
+// Ab v0.8.2 hat jedes Feld dieselbe Chance (1/8).
 const WHEEL = [
-  { k: 'coins', n: 20, w: 22, c: '#ffd23a' },
-  { k: 'ramp', w: 10, c: '#4fb3ff' },
-  { k: 'coins', n: 50, w: 17, c: '#ff9a1f' },
-  { k: 'none', w: 20, c: '#9aa7b8' },
-  { k: 'shuffle', w: 9, c: '#5ccf5a' },
-  { k: 'coins', n: 100, w: 8, c: '#ff5a8a' },
-  { k: 'crane', w: 6, c: '#a66bff' },
-  { k: 'forklift', w: 5, c: '#2ec4b6' },
+  { k: 'coins', n: 20, c: '#ffd23a' },
+  { k: 'ramp', c: '#4fb3ff' },
+  { k: 'coins', n: 50, c: '#ff9a1f' },
+  { k: 'none', c: '#9aa7b8' },
+  { k: 'shuffle', c: '#5ccf5a' },
+  { k: 'coins', n: 100, c: '#ff5a8a' },
+  { k: 'crane', c: '#a66bff' },
+  { k: 'forklift', c: '#2ec4b6' },
 ];
 let wheelRot = 0;
 let wheelBusy = false;
@@ -995,10 +999,7 @@ function refreshWheelBadge() {
   $('#btn-wheel').classList.toggle('ready', !!n);
 }
 function wheelPick() {
-  const sum = WHEEL.reduce((a, s) => a + s.w, 0);
-  let r = Math.random() * sum;
-  for (let i = 0; i < WHEEL.length; i++) { r -= WHEEL[i].w; if (r < 0) return i; }
-  return 0;
+  return Math.floor(Math.random() * WHEEL.length) % WHEEL.length;
 }
 function wheelLabel(s) {
   if (s.k === 'coins') return `<span class="coin"></span><b>${s.n}</b>`;
@@ -1079,6 +1080,97 @@ function spinWheel() {
     refreshWheelBadge();
     if (s.k === 'coins') countUp($('#menu-coins'), coinsBefore, save.coins, 700);
   }, 4300);
+}
+
+// ---------- Tagesquiz ----------
+// Jeden Tag eine Allgemeinwissen-Frage (für alle Spieler dieselbe). Ein Versuch pro
+// Tag; richtig = 1 Ticket fürs Glücksrad. Die Fragen (js/data/quiz.js) werden erst
+// beim Öffnen geladen. Format je Frage: [DE-Frage, DE richtig, DE falsch ×3,
+// EN-Frage, EN richtig, EN falsch ×3] – die Antworten werden pro Tag gemischt.
+const QUIZ_EPOCH = Date.UTC(2026, 11, 1);
+let quizData = null;
+function quizDay(d = new Date()) {
+  return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - QUIZ_EPOCH) / 864e5);
+}
+function quizOpen() { return save.quiz.last !== dayKey(); }
+function refreshQuizBadge() {
+  const b = $('#quiz-badge');
+  if (!b) return;
+  const open = quizOpen();
+  b.textContent = open ? '!' : '';
+  b.classList.toggle('hidden', !open);
+  $('#btn-quiz').classList.toggle('ready', open);
+}
+const escHtml = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function quizStats() {
+  const q = save.quiz;
+  return `<p class="quiz-info"><span class="ticket"></span> ${save.wheel.tickets} ${t(save.wheel.tickets === 1 ? 'ticketWord' : 'ticketsWord')} · ${fill(t('quizScore'), { r: q.right, n: q.total })}</p>`;
+}
+async function showQuiz() {
+  if (!quizOpen()) {
+    showDialog({
+      title: t('quizTitle'),
+      cls: 'quiz-dlg',
+      html: `<p>${t('quizDone')}</p>${quizStats()}`,
+      actions: [{ label: t('close'), fn: () => { hideModal(); refreshMenu(); } }],
+    });
+    return;
+  }
+  try {
+    if (!quizData) quizData = (await import('./data/quiz.js')).QUIZ;
+  } catch {
+    toast(t('quizLoadErr'), 2200);
+    return;
+  }
+  const n = quizData.length;
+  const day = quizDay();
+  const q = quizData[((day % n) + n) % n];
+  const o = getLang() === 'de' ? 0 : 5;
+  const answers = [1, 2, 3, 4].map((i) => ({ txt: q[o + i], ok: i === 1 }));
+  const rng = makeRng(day * 7919 + 17);
+  for (let i = answers.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [answers[i], answers[j]] = [answers[j], answers[i]];
+  }
+  showDialog({
+    title: t('quizTitle'),
+    cls: 'quiz-dlg',
+    html: `<p class="quiz-q">${escHtml(q[o])}</p><div class="quiz-ans">${answers.map((a, i) => `<button class="btn quiz-a" data-i="${i}">${escHtml(a.txt)}</button>`).join('')}</div><p class="quiz-info" id="quiz-info">${t('quizHint')}</p>`,
+    actions: [{ label: t('close'), cls: 'quiz-close', fn: () => { hideModal(); refreshMenu(); } }],
+  });
+  document.querySelectorAll('#modal-panel .quiz-a').forEach((b) => { b.onclick = () => answerQuiz(+b.dataset.i, answers); });
+}
+function answerQuiz(i, answers) {
+  if (!quizOpen()) return;
+  const ok = answers[i].ok;
+  // Sofort speichern: kein zweiter Versuch durch Neuladen
+  save.quiz.last = dayKey();
+  save.quiz.total++;
+  if (ok) { save.quiz.right++; save.wheel.tickets++; }
+  writeSave(save);
+  document.querySelectorAll('#modal-panel .quiz-a').forEach((b, k) => {
+    b.disabled = true;
+    if (answers[k].ok) b.classList.add('right');
+    else if (k === i) b.classList.add('wrong');
+  });
+  const info = $('#quiz-info');
+  if (info) {
+    info.innerHTML = ok
+      ? `<b class="quiz-res ok">${t('quizRight')}</b><span class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')}</span>`
+      : `<b class="quiz-res">${t('quizWrong')}</b>`;
+    info.insertAdjacentHTML('afterend', quizStats());
+  }
+  if (ok) {
+    sfx.coin(); vibrate(20);
+    const box = document.querySelector('#modal-panel .actions');
+    const b = document.createElement('button');
+    b.className = 'btn primary';
+    b.textContent = t('quizToWheel');
+    b.onclick = () => showWheel();
+    box.prepend(b);
+  } else sfx.noRamp();
+  refreshWheelBadge();
+  refreshQuizBadge();
 }
 
 // Münzen fliegen von der Mitte zur Münzanzeige

@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.8.1
+Stand: 04.12.2026 · Version 0.8.2
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -305,11 +305,23 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   übrigen 21 blieben (weniger LKWs oder nicht erzeugbar). Alle 300 Level ohne Boni lösbar.
 - **Glücksrad** (ab v0.7.6, Knopf oben links im Hauptmenü): einmal am Tag gratis
   drehen, jedes weitere Mal kostet ein **Ticket**. Tickets: erster Sieg in einem
-  sehr schweren Level +1 (ab v0.7.7; vorher schwer +1, sehr schwer +2). Felder (Gewicht in %): 20 Münzen (22),
-  Extra-Rampe (10), 50 Münzen (17), Niete (20), Umsortieren (9), 100 Münzen (8),
-  Kran (6), Gabelstapler (5). Noch gesperrte Boni landen im Vorrat und sind ab ihrem
+  sehr schweren Level +1 (ab v0.7.7; vorher schwer +1, sehr schwer +2) und die richtige
+  Antwort im **Tagesquiz** +1 (ab v0.8.2). Felder: 20 Münzen, Extra-Rampe, 50 Münzen,
+  Niete, Umsortieren, 100 Münzen, Kran, Gabelstapler – ab v0.8.2 hat **jedes Feld
+  dieselbe Chance (1/8 = 12,5 %)** (vorher gewichtet: 22/10/17/20/9/8/6/5 %). Noch gesperrte Boni landen im Vorrat und sind ab ihrem
   Freischalt-Level nutzbar. Ein roter Punkt (! = Gratis-Dreh, Zahl = Tickets) zeigt,
   dass gedreht werden kann. Einsatz und Gewinn werden vor der Animation gespeichert.
+- **Tagesquiz** (ab v0.8.2, Knopf „?“ neben dem Glücksrad): Jeden Tag eine
+  Allgemeinwissen-Frage mit vier Antworten, ein Versuch pro Tag. Richtig = 1 Ticket
+  fürs Glücksrad (danach Knopf „Zum Glücksrad“), falsch = richtige Antwort wird gezeigt.
+  1500 Fragen auf Deutsch und Englisch (`js/data/quiz.js`, wird erst beim Öffnen
+  geladen) – reicht gut 4 Jahre. Themen reihum gemischt: Natur und Tiere, Wissenschaft
+  und Weltall, Körper und Essen, Erdkunde, Alltag/Mathe/Logik, Technik/Kunst/Geschichte.
+  Bewusst ohne Politiker, Sportler, Promis, Marken oder Länder-Eigenheiten, damit
+  jeder weltweit sie beantworten kann. Alle Spieler bekommen am selben Tag dieselbe
+  Frage (Tag ab 01.12.2026, danach von vorn); die Antworten werden pro Tag fest gemischt.
+  Die Antwort wird sofort gespeichert (kein zweiter Versuch durch Neuladen).
+  Speicher: `quiz: { last, right, total }`. Roter Punkt „!“ = heutige Frage offen.
 - **Weiterspielen** nach „Alle Rampen belegt“: +1 Rampe aus dem Bonus-Vorrat
   (gratis) oder für 250 Münzen – so viel wie die Extra-Rampe im Bonus-Laden
   (ab v0.6.2; vorher 100–250 je nach Level, also billiger als der Bonus).
