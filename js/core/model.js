@@ -271,9 +271,11 @@ export class Game {
     return free(t, ign) && (!u || free(u, t.id));
   }
 
-  // Kühl-LKW an der Rampe: wie viele Züge darf man noch machen?
+  // Kühl-LKW an der Rampe: in wie vielen Zügen muss er spätestens voll sein? (ab v0.9.7
+  // inklusive des letzten erlaubten Zuges – 1 heißt „der nächste Zug muss ihn füllen“;
+  // vorher stand dort 0, obwohl noch ein Zug ging). Regel selbst unverändert.
   coolLeft(t) {
-    return t.cool && t.state === RAMP ? t.cool - (this.moves - t.dm) : 0;
+    return t.cool && t.state === RAMP ? t.cool - (this.moves - t.dm) + 1 : 0;
   }
 
   freeRampCount() {

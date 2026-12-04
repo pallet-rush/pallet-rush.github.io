@@ -1020,9 +1020,10 @@ function noteWinStats() {
 }
 
 // ---------- Tageslevel (ab v0.9.0) ----------
-// Jeden Tag ein sehr schweres Level: eines der Boss-Level (jedes 10. Level), dessen
-// Mechaniken der Spieler schon kennt, mit neu gemischten Farben. Gleiches Level für den
-// ganzen Tag. Der erste Sieg am Tag bringt 1 Ticket und Münzen; nochmal spielen geht.
+// Jeden Tag ein sehr schweres, eigenes Level (ab v0.9.7 aus js/data/daily.js: neu erzeugt
+// nach den Plänen der Boss-Level, gibt es unter den normalen Leveln nicht). Gewählt wird
+// passend zum Fortschritt – nur Mechaniken, die der Spieler schon kennt – und beim ersten
+// Öffnen am Tag festgehalten. Der erste Sieg am Tag bringt 1 Ticket und Münzen.
 const DAILY_LV_FROM = 21;
 const DAILY_LV_COINS = 50;
 const MECHS = ['hidden', 'gate', 'barrier', 'rush', 'trailer', 'chain', 'covered', 'turntable', 'special', 'light', 'convoy', 'cool'];
@@ -1035,21 +1036,30 @@ function mechIntroAt(m) {
   for (const [n, k] of Object.entries(MECH_INTRO)) if (k === m) return +n;
   return 0;
 }
-function dailyLevel(day = dayKey()) {
+let dailyPool = null;
+async function loadDailyPool() {
+  if (!dailyPool) dailyPool = (await import('./data/daily.js')).DAILY_LEVELS;
+  return dailyPool;
+}
+// Wie viele der passenden Tageslevel (die nächstliegenden zum Fortschritt) in Frage kommen
+const DAILY_LV_WINDOW = 40;
+async function dailyLevel(day = dayKey()) {
+  const all = await loadDailyPool();
   const rng = makeRng(strHash('daily:' + day));
   const r0 = rng.next();
-  // Ab v0.9.6 wird das Level beim ersten Mal am Tag festgehalten – sonst würde es sich
-  // ändern, sobald man weitere Level schafft (die Auswahl hängt vom Fortschritt ab).
+  // Beim ersten Mal am Tag festhalten (ab v0.9.6) – sonst würde es sich ändern, sobald man
+  // weitere Level schafft (die Auswahl hängt vom Fortschritt ab).
   const pick = save.dailyLv.pick;
-  let src = pick && pick.day === day ? LEVELS[pick.src - 1] : null;
+  let src = pick && pick.day === day && pick.base ? all.find((l) => l.base === pick.base && l.v === pick.v) : null;
   if (!src) {
     const max = save.maxLevel;
     const known = (lv) => MECHS.every((m) => mechIntroAt(m) <= max || !hasMechanic(lv, m)) && (!lv.type || mechIntroAt(lv.type) <= max);
     // nicht weit über dem eigenen Fortschritt (sonst wäre es nur schwerer, nicht spannender)
-    let pool = LEVELS.filter((lv) => difficulty(lv.id) === 'vhard' && lv.id <= max + 10 && known(lv));
-    if (!pool.length) pool = [LEVELS[19]];
+    let pool = all.filter((lv) => lv.base <= max + 10 && known(lv));
+    if (!pool.length) pool = all.filter((lv) => lv.base === all[0].base);
+    pool = pool.slice(-DAILY_LV_WINDOW);
     src = pool[Math.floor(r0 * pool.length)];
-    save.dailyLv.pick = { day, src: src.id };
+    save.dailyLv.pick = { day, base: src.base, v: src.v };
     writeSave(save);
   }
   const perm = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -1062,7 +1072,8 @@ function dailyLevel(day = dayKey()) {
   const recolor = (tr) => ({ ...tr, c: pc(tr.c), ...(tr.c2 != null ? { c2: pc(tr.c2) } : {}) });
   const trucks = src.trucks.map(recolor);
   const gates = src.gates?.map((g) => ({ ...g, q: g.q.map(recolor) }));
-  return { day, src: src.id, lv: { ...src, trucks, supply, ...(gates ? { gates } : {}) } };
+  const { base, v, ...lv } = src;
+  return { day, src: base, v, lv: { ...lv, trucks, supply, ...(gates ? { gates } : {}) } };
 }
 function dailyLvOpen() { return DEV || save.maxLevel >= DAILY_LV_FROM; }
 function dailyLvDone() { return save.dailyLv.last === dayKey(); }
@@ -1095,8 +1106,8 @@ function showDailyLv() {
     ],
   });
 }
-function startDaily() {
-  const d = dailyLevel();
+async function startDaily() {
+  const d = await dailyLevel();
   dailyRun = d;
   startLevel(d.src, d.lv);
 }
@@ -2182,7 +2193,7 @@ function onLiveMsg(m) {
       if (!live.host && (m.mode === 'coop' || m.mode === 'duel')) { live.mode = m.mode; if (!live.round) showLiveLobby(); }
       break;
     case 'pick': // Levelwunsch des anderen (0 = Zufall)
-      setPick(Number.isInteger(m.level) && m.level >= 1 && m.level <= LEVELS.length ? m.level : null, true);
+      setPick(Number.isInteger(m.level) && m.level >= 1 && m.level <= LEVELS.length ? Math.min(m.level, mpMaxLevel()) : null, true);
       break;
     case 'start':
       if (!live.host && Number.isInteger(m.level) && m.level >= 1 && m.level <= LEVELS.length) {
@@ -2227,13 +2238,19 @@ function onLiveMsg(m) {
   }
 }
 
-// Level der nächsten Runde (ab v0.7.3): gewähltes Level, sonst Zufall aus allen
-// Leveln ab 11 (1–10 sind Lernlevel). Die Wahl gilt für eine Runde.
+// Level der nächsten Runde (ab v0.7.3): gewähltes Level, sonst Zufall ab Level 11
+// (1–10 sind Lernlevel). Die Wahl gilt für eine Runde. Ab v0.9.7 nur Level, die beide
+// Spieler schon freigespielt haben (Stand des anderen aus 'hello').
 const RANDOM_FROM = 11;
+function mpMaxLevel() {
+  return Math.max(1, Math.min(LEVELS.length, save.maxLevel, live?.opp?.max || 1));
+}
 function nextMpLevel() {
+  const max = mpMaxLevel();
   const n = live?.pick;
-  if (n) return n;
-  return RANDOM_FROM + Math.floor(Math.random() * (LEVELS.length - RANDOM_FROM + 1));
+  if (n) return Math.min(n, max);
+  const lo = max >= RANDOM_FROM ? RANDOM_FROM : 1;
+  return lo + Math.floor(Math.random() * (max - lo + 1));
 }
 
 function liveStartRound() {
@@ -2370,9 +2387,11 @@ function scoreHtml() {
 function pickHtml() {
   if (!live) return '';
   const n = live.pick;
+  const max = mpMaxLevel();
   return `<div class="mp-pick"><span class="mp-lbl">${t('mpNext')}</span>`
     + `<button type="button" class="mp-rand ${n ? '' : 'on'}">${t('mpRandom')}</button>`
-    + `<input class="mp-num ${n ? 'on' : ''}" type="number" inputmode="numeric" min="1" max="${LEVELS.length}" placeholder="${t('mpPick')}" value="${n || ''}"></div>`;
+    + `<input class="mp-num ${n ? 'on' : ''}" type="number" inputmode="numeric" min="1" max="${max}" placeholder="${t('mpPick')}" value="${n || ''}"></div>`
+    + `<p class="mp-range">${fill(t('mpRange'), { m: max })}</p>`;
 }
 
 function bindPick() {
@@ -2384,7 +2403,7 @@ function bindPick() {
   const commit = () => {
     const v = parseInt(num.value, 10);
     if (!v) { setPick(null); return; }
-    const n = Math.max(1, Math.min(LEVELS.length, v));
+    const n = Math.max(1, Math.min(mpMaxLevel(), v));
     num.value = n;
     setPick(n);
   };
@@ -2498,7 +2517,8 @@ function coopSplit(g) {
 
 function coopStart(level) {
   if (!live || !live.host) return;
-  const lv = level || nextMpLevel();
+  // ab v0.9.7 auch im Koop nur Level, die beide freigespielt haben
+  const lv = level ? Math.min(level, mpMaxLevel()) : nextMpLevel();
   const round = live.round + 1;
   live.link.send({ type: 'start', mode: 'coop', level: lv, round });
   beginCoopRound(lv, round);

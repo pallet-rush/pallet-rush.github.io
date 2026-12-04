@@ -16,7 +16,7 @@
 // Zusammenstöße noch Verklemmungen. In eine Bucht setzt ein LKW erst zurück,
 // wenn sie wirklich frei ist.
 
-import { COLORS, DIRS, SIZES, COVER, LOT, WAIT, GONE } from '../core/constants.js';
+import { COLORS, DIRS, SIZES, COVER, LOT, WAIT, GONE, RAMP } from '../core/constants.js';
 import { GATE_W, GATE_BACK, BODY_W, bodyLen, LOT_K } from '../core/geom.js';
 import { t as tr } from '../i18n.js';
 import { drawVehicle, drawPallet, vehicleSlot, vehicleLength, vehicleWidth, setVehicleStyle } from './vehicles.js';
@@ -1347,7 +1347,9 @@ export class GameView {
       const h = 14;
       // Kühl-LKW: verbleibende Züge bis zum Auftauen
       const g = this.game || this.demo;
-      if (tv.t.cool && !full && tv.state === 'dock' && g?.coolLeft) {
+      // nur solange er laut Spiel noch an der Rampe steht – ist er schon voll, fliegen nur
+      // noch Paletten (sonst stand hier „0“, obwohl man weiterspielen durfte)
+      if (tv.t.cool && !full && tv.state === 'dock' && g?.coolLeft && tv.t.state === RAMP) {
         const left = Math.max(0, g.coolLeft(tv.t));
         const urg = left <= 1;
         const sc2 = urg ? 1 + 0.12 * Math.sin(now / 90) : 1;
@@ -2010,7 +2012,7 @@ export class GameView {
     // Marker: Eilaufträge, Ketten, Kühl-LKWs
     for (const tv of lot) {
       const t = tv.t;
-      if (t.cool && g.status !== undefined) P.drawCoolBadge(ctx, tv.x, tv.y + L_OFF(tv), Math.max(7, tv.cell * 0.36), String(t.cool));
+      if (t.cool && g.status !== undefined) P.drawCoolBadge(ctx, tv.x, tv.y + L_OFF(tv), Math.max(7, tv.cell * 0.36), String(t.cool + 1));
       if (t.rush && g.status !== undefined) {
         const left = Math.max(0, t.rush - g.moves);
         const urgent = left <= 2;

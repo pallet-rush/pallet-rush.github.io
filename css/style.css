@@ -1138,17 +1138,17 @@ svg { display: block; }
   0% { transform: scale(0) rotate(-40deg); }
   100% { transform: scale(1) rotate(0); }
 }
+/* ab v0.9.7 als SVG-Grafik statt clip-path + filter: das wurde in der Levelauswahl oft
+   erst nach dem Hin- und Herscrollen gezeichnet */
 .mini-stars {
   position: absolute; left: 0; right: 0; bottom: -9px;
-  display: flex; justify-content: center; gap: 0;
-  filter: drop-shadow(0 1px 0 rgba(20,40,90,0.7)) drop-shadow(0 0 1px rgba(20,40,90,0.9));
+  display: flex; justify-content: center; gap: 0; pointer-events: none;
 }
 .mini-stars i {
-  width: 15px; height: 15px;
-  background: #c3c9d6;
-  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  display: block; width: 15px; height: 15px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l3 7.1 7.6.6-5.8 5 1.8 7.5L12 17.8l-6.6 4 1.8-7.5-5.8-5 7.6-.6z' fill='%23c3c9d6' stroke='%23142a5a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.mini-stars i.on { background: linear-gradient(180deg, #fff6a0, #ffb300); }
+.mini-stars i.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6l3 7.1 7.6.6-5.8 5 1.8 7.5L12 17.8l-6.6 4 1.8-7.5-5.8-5 7.6-.6z' fill='%23ffc21a' stroke='%23142a5a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .mini-stars i:nth-child(2) { transform: translateY(2px); }
 .level-grid { row-gap: 14px; }
 
@@ -1795,6 +1795,7 @@ body.land .duel-art svg { width: 42px; height: 42px; }
 .mp-pick .mp-rand { padding: 0 14px; cursor: pointer; }
 .mp-pick .mp-num { width: 74px; text-align: center; padding: 0 6px; }
 .mp-pick .on { border-color: #1f6fe8; background: #e6f0ff; color: #1f6fe8; }
+.mp-range { margin: 4px 0 0; font-size: 12px; color: #778; text-align: center; }
 .combo-tag { color: #ff8a00; font-weight: 800; }
 
 /* ---------- Glücksrad ---------- */
@@ -1944,8 +1945,6 @@ body.land .wheel-ptr { width: 32px; height: 42px; margin-left: -16px; top: -16px
 .lb-type.narrow { background: #7a4be0; }
 .lb-type.bulk { background: #1f9a6a; }
 /* ab v0.8.0: 50 Welten – Level-Auswahl rendert nur sichtbare Abschnitte */
-.levels .level-grid { content-visibility: auto; contain-intrinsic-size: auto 260px; }
-.levels .world-banner { content-visibility: auto; contain-intrinsic-size: auto 92px; }
 
 /* ---------- Tagesquiz (ab v0.8.2) ---------- */
 .menu-left { display: flex; gap: 10px; align-items: center; }
@@ -2204,7 +2203,7 @@ body.land #menu .daily-mini b { font-size: 18px; margin-top: 7px; }
 #menu.dt-night .menu-fx .rays { opacity: 0.35; }
 
 /* Levelauswahl als Weltkarte (ab v0.9.0) */
-.panel.map .wmap { position: relative; margin: 14px 0 6px; border-radius: 18px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 560px; }
+.panel.map .wmap { position: relative; margin: 14px 0 6px; border-radius: 18px; overflow: hidden; }
 .panel.map .wmap:first-child { margin-top: 0; }
 .panel.map .wmap::before {
   content: ''; position: absolute; inset: 0; z-index: 0;

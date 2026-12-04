@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.6
+Stand: 04.12.2026 · Version 0.9.7
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -224,7 +224,7 @@ nie eintönig wird, bringt v0.8.0 vier neue Mechaniken, drei Level-Typen und
 | Mechanik | Erklärung | Erstes Level |
 |---|---|---|
 | Sondertransport | Schwarzer Tieflader (4 Felder, Goldrahmen auf dem Dach) holt nur Kunstwerke: Marmor-Kisten mit goldener Statue (Farbe 8, eigene Palettenart). Normale LKWs nehmen keine Statuen, der Tieflader nichts anderes. Kunstwerke können auch verpackt kommen. | 301 |
-| Kühl-LKW | Schneeflocken-Plakette mit Zahl: so viele Züge darf der LKW an der Rampe stehen, bis er voll sein muss, sonst „Aufgetaut!“ (verloren). An der Rampe läuft die Zahl neben der Füllanzeige herunter, die letzte Runde blinkt rot. Das Limit wird aus der Referenzlösung abgeleitet (genau so knapp oder einen Zug großzügiger). | 321 |
+| Kühl-LKW | Schneeflocken-Plakette mit Zahl: so viele Züge darf der LKW an der Rampe stehen, bis er voll sein muss, sonst „Aufgetaut!“ (verloren). An der Rampe läuft die Zahl neben der Füllanzeige herunter, die letzte Runde blinkt rot. Ab v0.9.7 zählt die Zahl den letzten erlaubten Zug mit („1“ = der nächste Zug muss ihn füllen; vorher stand dort schon „0“, Regel unverändert), und sie verschwindet, sobald er laut Spiel voll ist (vorher „0“, während noch Paletten flogen). Das Limit wird aus der Referenzlösung abgeleitet (genau so knapp oder einen Zug großzügiger). | 321 |
 | Ampel | Steht auf einem Feld im Weg. Sie schaltet mit jedem Zug zwischen Rot und Grün. Bei Rot blockiert sie wie ein Hindernis, bei Grün ist das Feld frei. Tippt man einen LKW, der nur an einer roten Ampel hängt, kommt „Rote Ampel!“. Die Spiellogik kennt die Phase (Teil des Solver-Schlüssels). | 341 |
 | Konvoi | Zwei gekoppelte LKWs (orange Kupplungsstange) fahren nur zusammen los. Beide brauchen freie Bahn (der Partner zählt nicht als Hindernis) und es müssen zwei Rampen frei sein, sonst „Der Konvoi braucht zwei freie Rampen“. Ein Kran-Bonus löst die Kupplung. Der Zug zählt einmal. | 361 |
 
@@ -298,17 +298,25 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   verlorenen Stern (die letzten 10 s rot). Im Sieg-Fenster: Zeit, „Neue Bestzeit!“,
   Hinweis auf die Zeit für mehr Sterne. Bester Stern-Wert und Bestzeit werden gespeichert;
   Sterne pro Welt stehen auf dem Welt-Banner der Levelauswahl (max. 60).
+  Die Mini-Sterne unter den Level-Knöpfen sind ab v0.9.7 eine SVG-Grafik (vorher clip-path +
+  filter in Abschnitten mit `content-visibility: auto` – wurden oft erst nach Scrollen gezeichnet).
 - **Tagesbonus**: 7-Tage-Serie 30 / 40 / 50 / 60 / 80 / 100 / 150 Münzen.
   Ein ausgelassener Tag setzt die Serie zurück. Ab v0.9.0 Serien-Bonus: jeder 7. Tag
   in Folge gibt zusätzlich **1 Ticket**; ab 2 Tagen steht „🔥 N Tage in Folge“ im Fenster.
 - **Quiz-Serie** (ab v0.9.0): richtige Antworten an aufeinanderfolgenden Tagen zählen
   als Serie (🔥 im Quiz); jeder 7. richtige Tag in Folge gibt 1 Bonus-Ticket. Eine
   falsche Antwort setzt die Serie zurück.
-- **Tageslevel** (ab v0.9.0, ab Level 21): jeden Tag ein sehr schweres Level – eines der
-  Boss-Level (jedes 10.), dessen Mechaniken der Spieler schon kennt, mit neu gemischten
-  Farben (Lösung bleibt gültig). Der ganze Tag dasselbe Level – ab v0.9.6 wird es beim
-  ersten Start des Tages festgehalten (`save.dailyLv.pick = {day, src}`), weil die Auswahl
-  vom Fortschritt abhängt und sich sonst änderte, sobald man weitere Level schaffte. Erster Sieg am Tag:
+- **Tageslevel** (ab v0.9.0, ab Level 21): jeden Tag ein sehr schweres, **eigenes** Level.
+  Ab v0.9.7 kommen die Tageslevel aus `js/data/daily.js` (erst beim Öffnen nachgeladen):
+  neu erzeugte Level nach den Plänen der Boss-Level (jedes 10.), aber mit eigenen Seeds –
+  es gibt sie unter den normalen Leveln nicht. Erzeugt mit `tools/dailygen.html`
+  (`dg.run(worker)`, 8 Varianten je Boss bis 100, 4 bis 300, danach 3; gleiche Pläne und
+  Ersatzstufen wie die normalen Boss-Level, also nicht leichter; jede Lösung nachgespielt).
+  Auswahl: nur Varianten mit `base <= maxLevel + 10`, deren Mechaniken der Spieler schon
+  kennt (keine noch nicht freigeschalteten Fallen), davon die 40 nächstliegenden; per
+  Datums-Hash gewählt, Farben neu gemischt (Lösung bleibt gültig). Der ganze Tag dasselbe
+  Level: Es wird beim ersten Start des Tages festgehalten (`save.dailyLv.pick = {day, base, v}`,
+  seit v0.9.6), weil die Auswahl vom Fortschritt abhängt. Erster Sieg am Tag:
   **1 Ticket + 50 Münzen**; nochmal spielen geht ohne Belohnung. Kein Einfluss auf den
   Level-Fortschritt. Knopf „Tageslevel“ (Kalenderblatt) oben links im Menü.
 - **Erfolge** (ab v0.9.0): 11 Erfolge mit je 5 Stufen (Level geschafft, LKWs verladen,
@@ -435,8 +443,10 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   Nach mehr als 3 s im Hintergrund wird vorsorglich neu angemeldet, weil die Verbindung
   auch still abreißen kann. STUN: Google + Cloudflare.
 - Ablauf: beide verbunden → Vorraum (ab v0.7.3): „Nächstes Level: Zufall | Nr.“ –
-  beide dürfen ein Level wählen (1–300, auch noch nicht freigeschaltete), der letzte
-  Wunsch gilt und wird dem anderen angezeigt. Ohne Wahl: Zufallslevel aus 11–300.
+  beide dürfen ein Level wählen, der letzte Wunsch gilt und wird dem anderen angezeigt.
+  Ohne Wahl: Zufallslevel ab 11. Ab v0.9.7 nur Level, die **beide Spieler** schon
+  freigespielt haben (Wahl und Zufall, `mpMaxLevel()` = kleinerer Stand; den des anderen
+  kennt man aus `hello.max`); unter der Auswahl steht „Möglich: Level 1–N“.
   Der Gastgeber tippt „Los geht’s“ → Countdown 3-2-1-Los, Uhr startet bei „Los“.
   Die Wahl gilt für eine Runde; im Ergebnis-Fenster kann man fürs nächste Level neu wählen.
 - Spielstand (ab v0.7.3): Siege beider Spieler werden über alle Runden im selben
@@ -464,7 +474,8 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
 - Keine Boni. Gewinnen bringt beiden 25 Münzen (ab v0.7.3, vorher 40); der Gastgeber
   wählt „Weiter“ oder „Nochmal“, der Gast wartet. Neustart über das Menü ebenfalls nur gemeinsam.
 - Level (ab v0.7.3): wie beim Live-Duell – Vorraum mit „Zufall | Nr.“, beide dürfen
-  wählen; „Weiter“ nimmt das gewählte Level, sonst ein Zufallslevel aus 11–300.
+  wählen; „Weiter“ nimmt das gewählte Level, sonst ein Zufallslevel ab 11 – beides
+  ab v0.9.7 nur Level, die beide schon freigespielt haben.
   (Vorher: höchstes gemeinsam freigeschaltetes Level, dann der Reihe nach.)
 
 ## 8. Fairness-Garantien (Level-Pipeline)
