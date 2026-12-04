@@ -8,9 +8,10 @@
 const SERVER = 'wss://0.peerjs.com:443/peerjs';
 const PREFIX = 'pallet-rush-live-v1-';
 const ICE = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
 ];
+const RECONNECT_MS = 90000; // so lange versucht der Gastgeber, seinen Raum wiederherzustellen
 const P2P_TIMEOUT = 15000; // ms ohne Datenkanal → aufgeben
 
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -38,8 +39,21 @@ export class LiveLink {
 
   // Raum öffnen und auf Gegner warten
   async host(code) {
-    await this._open(PREFIX + code);
     this.isHost = true;
+    this.id = PREFIX + code;
+    await this._open(this.id);
+    // Zurück aus einer anderen App: war die App länger weg, kann die Server-Verbindung
+    // still abgerissen sein → vorsorglich neu anmelden, solange noch kein Gegner da ist.
+    this.onVis = () => {
+      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      if (this.closed || this.connected || !this.hiddenAt || Date.now() - this.hiddenAt < 3000) return;
+      this.hiddenAt = 0;
+      const old = this.ws;
+      this.ws = null; // alter Socket darf beim Schließen nichts mehr auslösen
+      try { old?.close(); } catch {}
+      this._reconnect();
+    };
+    document.addEventListener('visibilitychange', this.onVis);
   }
 
   // Raum beitreten
@@ -74,6 +88,24 @@ export class LiveLink {
   }
 
   // ---------- intern ----------
+  async _reconnect() {
+    if (this.reconnecting || this.closed) return;
+    this.reconnecting = true;
+    // halb aufgebauter Versuch eines Gegners ist mit der alten Verbindung verloren
+    try { this.pc?.close(); } catch {}
+    this.pc = null; this.ch = null; this.peer = null; this.cands = [];
+    const until = Date.now() + RECONNECT_MS;
+    while (!this.closed) {
+      if (document.hidden) { await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true })); continue; }
+      try { await this._open(this.id); break; }
+      catch {
+        if (Date.now() > until) { this.reconnecting = false; this._fail('net'); return; }
+        await new Promise((r) => setTimeout(r, 2500)); // z. B. ID noch belegt, bis der Server die alte Verbindung bemerkt
+      }
+    }
+    this.reconnecting = false;
+  }
+
   _later(ms, fn) { this.timers.push(setTimeout(fn, ms)); }
 
   _open(id) {
@@ -86,6 +118,7 @@ export class LiveLink {
       let opened = false;
       const to = setTimeout(() => { if (!opened) { reject(new Error('net')); try { ws.close(); } catch {} } }, 10000);
       ws.onmessage = (e) => {
+        if (ws !== this.ws) return;
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === 'OPEN') { opened = true; clearTimeout(to); resolve(); return; }
@@ -94,10 +127,15 @@ export class LiveLink {
       };
       ws.onerror = () => { if (!opened) { clearTimeout(to); reject(new Error('net')); } };
       ws.onclose = () => {
-        if (!opened) return;
-        // Ohne Server geht es nur weiter, wenn der direkte Kanal steht
-        if (!this.closed && !(this.ch && this.ch.readyState === 'open')) this._fail(this.connected ? 'left' : 'net');
+        if (!opened || ws !== this.ws || this.closed) return;
+        if (this.ch && this.ch.readyState === 'open') return; // direkter Kanal steht, Server nicht mehr nötig
+        // Handy-Apps verlieren die Server-Verbindung, sobald man kurz in eine andere App
+        // wechselt (z. B. um den Code zu verschicken). Der Gastgeber meldet seinen Raum
+        // dann einfach neu an, statt aufzugeben.
+        if (this.isHost && !this.connected) this._reconnect();
+        else this._fail(this.connected ? 'left' : 'net');
       };
+      clearInterval(this.hb);
       this.hb = setInterval(() => this._ws({ type: 'HEARTBEAT' }), 5000);
     });
   }
@@ -191,6 +229,7 @@ export class LiveLink {
 
   _cleanup() {
     clearInterval(this.hb);
+    if (this.onVis) document.removeEventListener('visibilitychange', this.onVis);
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     try { this.ch?.close(); } catch {}

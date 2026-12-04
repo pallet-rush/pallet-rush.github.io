@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.3
+Stand: 04.12.2026 · Version 0.9.4
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -419,6 +419,12 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   (Angebot/Antwort/ICE) läuft über den öffentlichen PeerJS-Server
   (`js/net/live.js`, exaktes PeerJS-Nachrichtenformat). Kein TURN-Server:
   klappt keine direkte Verbindung in 15 s, Meldung „nicht direkt verbinden“.
+- Raum bleibt bestehen (ab v0.9.4): Verliert der Gastgeber die Server-Verbindung, bevor
+  ein Gegner da ist (typisch: kurz in WhatsApp wechseln, um den Code zu schicken – das
+  Handy trennt dann den WebSocket), meldet er denselben Raum-Code bis zu 90 s lang
+  automatisch neu an (nur wenn die App im Vordergrund ist; „ID belegt“ → alle 2,5 s neu).
+  Nach mehr als 3 s im Hintergrund wird vorsorglich neu angemeldet, weil die Verbindung
+  auch still abreißen kann. STUN: Google + Cloudflare.
 - Ablauf: beide verbunden → Vorraum (ab v0.7.3): „Nächstes Level: Zufall | Nr.“ –
   beide dürfen ein Level wählen (1–300, auch noch nicht freigeschaltete), der letzte
   Wunsch gilt und wird dem anderen angezeigt. Ohne Wahl: Zufallslevel aus 11–300.
