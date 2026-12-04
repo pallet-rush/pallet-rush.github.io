@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 15.11.2026 · Version 0.8.0
+Stand: 04.12.2026 · Version 0.8.1
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -274,7 +274,7 @@ mit Münzen kaufen.
 |---|---|---|---|
 | Extra-Rampe | +1 Rampe für den Rest des Levels (max. 1× pro Level) | Level 10 | 250 |
 | Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 300 |
-| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe | Level 30 | 350 |
+| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen) | Level 30 | 350 |
 | Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 400 |
 
 Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren mit 200 billiger als die Extra-Rampe).

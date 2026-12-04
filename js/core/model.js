@@ -356,7 +356,7 @@ export class Game {
   }
 
   // Bonus: Kran hebt einen beliebigen LKW aus dem Hof an eine freie Rampe.
-  useCrane(id) {
+  useCrane(id, pick = 'front') {
     if (this.status !== 'playing') return null;
     const t = this.trucks[id];
     if (!t || t.state !== LOT) return null;
@@ -365,8 +365,52 @@ export class Game {
     const ev = [];
     // Kran hebt nur diesen LKW: der Konvoi löst sich
     if (t.pair >= 0) { const u = this.trucks[t.pair]; u.pair = -1; t.pair = -1; ev.push({ type: 'unpair', id: t.id, other: u.id }); }
+    // Ab v0.8.1: Seine Paletten rücken in der Schlange nach vorne – direkt hinter
+    // die der schon geparkten LKWs. Sonst stünde er oft lange nutzlos an der Rampe
+    // und der Kran machte das Level unlösbar (vorher ~45 % der Fälle).
+    // pick: 'front' nimmt die vordersten passenden Blöcke, 'back' die hintersten
+    // (wichtig, wenn ein anderer LKW gleicher Farbe die vorderen braucht).
+    // main.js wählt per Solver die Variante, die das Level lösbar hält.
+    if (this._pullForward(this.ramps.filter((id) => id >= 0), t.id, pick === 'back')) ev.push({ type: 'shuffle' });
     this._sendToRamp(t, r, ev, true);
     return ev;
+  }
+
+  // Ganze Blöcke nach vorne holen: erst für die LKWs in `ids` (in dieser
+  // Reihenfolge, jeweils die vordersten), dann für LKW `last` (vorderste oder
+  // hinterste passende). Alle übrigen behalten ihre Reihenfolge.
+  // Liefert true, wenn sich etwas ändert.
+  _pullForward(ids, last, fromBack) {
+    const needOf = (id) => {
+      const n = {};
+      for (const c of this.trucks[id].comps) n[c.color] = (n[c.color] || 0) + c.cap - c.loaded;
+      return n;
+    };
+    const nb = Math.floor(this.supply.length / BLOCK);
+    const slots = [];
+    for (let b = this.si / BLOCK; b < nb; b++) if (!this.used[b]) slots.push(b);
+    const col = (b) => colorOf(this.supply[b * BLOCK]);
+    const taken = new Set();
+    const front = [];
+    const grab = (n, list, out, atStart) => {
+      for (const b of list) {
+        if (taken.has(b) || !(n[col(b)] >= BLOCK)) continue;
+        n[col(b)] -= BLOCK;
+        taken.add(b);
+        if (atStart) out.unshift(b); else out.push(b);
+      }
+    };
+    for (const id of ids) grab(needOf(id), slots, front, false);
+    const mine = [];
+    grab(needOf(last), fromBack ? slots.slice().reverse() : slots, mine, fromBack);
+    const order = front.concat(mine, slots.filter((b) => !taken.has(b)));
+    if (order.every((b, k) => b === slots[k])) return false;
+    const blocks = order.map((b) => this.supply.slice(b * BLOCK, b * BLOCK + BLOCK));
+    this.supply = this.supply.slice();
+    slots.forEach((b, k) => { for (let i = 0; i < BLOCK; i++) this.supply[b * BLOCK + i] = blocks[k][i]; });
+    this.slot = { L: -1, R: -1, C: -1 };
+    this._fillSlots();
+    return true;
   }
 
   // Bonus: Umsortieren. Paletten für die LKWs an den Rampen kommen aus der

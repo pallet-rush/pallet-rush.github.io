@@ -3,6 +3,7 @@
 import { VERSION } from './version.js';
 import { LEVELS } from './data/levels.js';
 import { Game } from './core/model.js';
+import { solve } from './core/solver.js';
 import { DIRS } from './core/constants.js';
 import { GameView } from './render/view.js';
 import { WORLD_SIZE } from './render/themes.js';
@@ -648,9 +649,23 @@ function activate(def) {
 function useCrane(id) {
   setSelecting(null);
   runWhenIdle(() => {
-    const ev = game.useCrane(id);
+    const ev = game.useCrane(id, cranePick(id));
     if (ev) consume('crane', ev);
   });
+}
+
+// Welche Paletten bekommt der Kran-LKW (vorderste oder hinterste seiner Farbe)?
+// Die erste Variante, nach der das Level laut Solver lösbar bleibt (ab v0.8.1).
+function cranePick(id) {
+  for (const pick of ['front', 'back']) {
+    const c = game.clone();
+    if (!c.useCrane(id, pick)) return 'front';
+    if (c.status === 'won') return pick;
+    if (c.status !== 'playing') continue;
+    const r = solve(c, { maxNodes: 5000, fromGame: true });
+    if (r.solvable || r.limit) return pick;
+  }
+  return 'front';
 }
 
 function useForklift(r) {

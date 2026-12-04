@@ -9,7 +9,7 @@ import { Game } from '../js/core/model.js';
 import { LEVELS } from '../js/data/levels.js';
 import { makeRng } from '../js/core/rng.js';
 
-export async function run({ from = 1, to = LEVELS.length, w = 390, h = 844, seeds = 1, maxSim = 400000, stallMs = 15000, levels = null, policy = 'sol' } = {}) {
+export async function run({ from = 1, to = LEVELS.length, w = 390, h = 844, seeds = 1, maxSim = 400000, stallMs = 15000, levels = null, policy = 'sol', crane = 0 } = {}) {
   const realNow = performance.now.bind(performance);
   let clock = realNow();
   performance.now = () => clock;
@@ -37,7 +37,7 @@ export async function run({ from = 1, to = LEVELS.length, w = 390, h = 844, seed
         const g = new Game(LEVELS[n - 1]);
         st.end = null;
         view.setGame(g);
-        let t = 0, nextTap = 300, still = 0, solI = 0;
+        let t = 0, nextTap = 300, still = 0, solI = 0, cranes = 0;
         const pos = new Map();
         let stalled = false;
         while (t < maxSim && !st.end) {
@@ -52,10 +52,21 @@ export async function run({ from = 1, to = LEVELS.length, w = 390, h = 844, seed
             // 'sol': Referenzlösung der Reihe nach (Level wird gewonnen, voller Verkehr);
             // 'rand': zufällige erlaubte Züge
             let cand;
+            // Kran-Test (ab v0.8.1): bis zu `crane` Mal einen zufälligen LKW aus dem Hof heben,
+            // aber nur im Ruhezustand – genau wie im Spiel (runWhenIdle)
+            if (cranes < crane && view.isIdle() && g.freeRampCount() > 0 && rng() < 0.25) {
+              const lot = g.trucks.filter((tr) => tr.state === 0);
+              const tr = lot[Math.floor(rng() * lot.length)];
+              const ev = tr && g.useCrane(tr.id);
+              if (ev) { view.play(ev); cranes++; out.cranes = (out.cranes || 0) + 1; nextTap = t + 300; continue; }
+            }
+            while (policy === 'sol' && g.level.sol[solI] != null && g.trucks[g.level.sol[solI]].state !== 0) solI++;
             if (policy === 'sol') {
               const id = g.level.sol[solI];
               cand = id != null && g.canExit(g.trucks[id]) && fits(g.trucks[id]) ? [g.trucks[id]] : [];
             } else cand = g.trucks.filter((tr) => tr.state === 0 && g.canExit(tr) && fits(tr));
+            // Nach einem Kran passt die Referenzlösung evtl. nicht mehr: dann irgendein erlaubter Zug
+            if (!cand.length && cranes) cand = g.trucks.filter((tr) => tr.state === 0 && g.canExit(tr) && fits(tr));
             if (cand.length) {
               if (policy === 'sol') solI++;
               const tr = cand[Math.floor(rng() * cand.length)];
@@ -80,7 +91,11 @@ export async function run({ from = 1, to = LEVELS.length, w = 390, h = 844, seed
             break;
           }
         }
-        if (st.end === 'won') out.won++; else if (st.end === 'lost') out.lost++; else if (!stalled) out.timeouts++;
+        if (st.end === 'won') out.won++; else if (st.end === 'lost') out.lost++; else if (!stalled) {
+          out.timeouts++;
+          // Logik fertig, Anzeige wird nie ruhig → Spiel hängt (Kran-Fehler-Signatur)
+          (out.hangs ||= []).push({ level: n, seed: sd, status: g.status, moves: g.moves, tvs: view.tvs.map((v) => v.id + ':' + v.state + '/' + (v.phase || '') + '/' + v.bay + (v.pendingDepart ? '*' : '')).join(' '), loads: view.loads.length, cranes: view.cranes.length, timers: view.timers.length, occ: view.bayOcc.map((o) => (o ? o.id : -1)).join(','), ramps: g.ramps.join(',') });
+        }
       }
       out.done++;
       window.trafficProgress = `${out.done}/${list.length}`;
