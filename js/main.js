@@ -994,7 +994,7 @@ function refreshWheelBadge() {
   const b = $('#wheel-badge');
   if (!b) return;
   const n = wheelFree() ? '!' : save.wheel.tickets > 0 ? String(save.wheel.tickets) : '';
-  b.textContent = n;
+  b.innerHTML = n ? `<span class="cap-mid">${n}</span>` : '';
   b.classList.toggle('hidden', !n);
   $('#btn-wheel').classList.toggle('ready', !!n);
 }
@@ -1065,7 +1065,8 @@ function spinWheel() {
   wheelBusy = true;
   updateWheelUi();
   const wrap = $('#wheel-wrap');
-  wrap?.classList.remove('win');
+  wrap?.classList.remove('win', 'lose');
+  wrap?.querySelector('.wheel-fx')?.remove();
   wrap?.classList.add('spinning');
   const seg = 360 / WHEEL.length;
   const jitter = (Math.random() - 0.5) * seg * 0.7;
@@ -1089,14 +1090,45 @@ function spinWheel() {
   setTimeout(() => {
     wheelBusy = false;
     wrap?.classList.remove('spinning');
-    if (s.k !== 'none') wrap?.classList.add('win');
-    if (s.k === 'none') sfx.noRamp(); else { sfx.coin(); vibrate(20); }
+    if (s.k === 'none') { sfx.noRamp(); vibrate([40, 60, 40]); } else { sfx.coin(); vibrate(20); }
+    wheelResultFx(wrap, s);
     const def = BOOSTERS.find((b) => b.key === s.k);
     const lockNote = def && !save.boosters[s.k].unlocked ? ` <small>(${t('locked')} ${def.unlock})</small>` : '';
     updateWheelUi(`<b class="wheel-prize ${s.k === 'none' ? 'none' : ''}">${prizeText(s)}${lockNote}</b><br>`);
     refreshWheelBadge();
     if (s.k === 'coins') countUp($('#menu-coins'), coinsBefore, save.coins, 700);
   }, 4300);
+}
+// Ergebnis-Effekt über dem Rad. Gewinn: Strahlenkranz, Preis-Karte springt auf,
+// Konfetti, Lämpchen blitzen, Zeiger jubelt. Niete: Rad wackelt und wird grau,
+// Lämpchen gehen aus, Zeiger sackt ab, graues ✕ knallt wie ein Stempel auf.
+function wheelResultFx(wrap, s) {
+  if (!wrap) return;
+  const lose = s.k === 'none';
+  wrap.classList.add(lose ? 'lose' : 'win');
+  const fx = document.createElement('div');
+  fx.className = 'wheel-fx ' + (lose ? 'fx-lose' : 'fx-win');
+  let bits = '';
+  if (lose) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      bits += `<i class="fx-dust" style="--x:${(Math.cos(a) * 62).toFixed(0)}px;--y:${(Math.sin(a) * 34 + 10).toFixed(0)}px;--d:${(0.32 + (i % 3) * 0.04).toFixed(2)}s"></i>`;
+    }
+  } else {
+    const cols = ['#ffd23f', '#ff5a5f', '#3ec46d', '#4aa8ff', '#b06cff', '#ff9f1c', '#ffffff'];
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 70 + Math.random() * 90;
+      bits += `<i class="fx-conf${i % 3 === 0 ? ' r' : ''}" style="--x:${(Math.cos(a) * d).toFixed(0)}px;--y:${(Math.sin(a) * d - 30).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--c:${cols[i % cols.length]};--d:${(Math.random() * 0.15).toFixed(2)}s"></i>`;
+    }
+  }
+  fx.innerHTML = `${lose ? '' : '<div class="fx-burst"></div>'}${bits}<div class="fx-card${lose ? ' none' : ''}"><div class="fx-ico">${wheelLabel(s)}</div><b>${prizeText(s)}</b></div>`;
+  wrap.appendChild(fx);
+  if (s.k === 'coins') setTimeout(() => coinBurst($('#menu-coins')), 350);
+  setTimeout(() => {
+    fx.classList.add('out');
+    setTimeout(() => { fx.remove(); wrap.classList.remove('lose'); }, 400);
+  }, lose ? 1900 : 2500);
 }
 
 // ---------- Tagesquiz ----------
@@ -1114,7 +1146,7 @@ function refreshQuizBadge() {
   const b = $('#quiz-badge');
   if (!b) return;
   const open = quizOpen();
-  b.textContent = open ? '!' : '';
+  b.innerHTML = open ? '<span class="cap-mid">!</span>' : '';
   b.classList.toggle('hidden', !open);
   $('#btn-quiz').classList.toggle('ready', open);
 }

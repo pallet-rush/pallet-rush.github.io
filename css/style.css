@@ -291,7 +291,7 @@ svg { display: block; }
   background: linear-gradient(180deg, #ffffff, #e2ffd6);
   box-shadow: 0 3px 0 #13761f, inset 0 -3px 0 rgba(0,0,0,0.08);
 }
-.play-ico svg { width: 32px; height: 32px; fill: #22a832; margin-left: 4px; }
+.play-ico svg { width: 32px; height: 32px; fill: #22a832; }
 .play-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
 .play-label {
   font-size: 38px; font-weight: 900;
@@ -1814,7 +1814,8 @@ body.land .duel-art svg { width: 42px; height: 42px; }
 @keyframes wheel-idle { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-25deg); } 90% { transform: rotate(15deg); } }
 .wheel-badge {
   position: absolute; right: -4px; top: -4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px;
-  background: #ff3b30; color: #fff; font: 900 13px/22px inherit; font-family: inherit; text-align: center;
+  background: #ff3b30; color: #fff; font-family: inherit; font-weight: 900; font-size: 13px; line-height: 1;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
   border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.3);
 }
 /* ab v0.8.4: detailreiches Rad – Goldring mit Lämpchen, schattierte Felder,
@@ -1952,7 +1953,7 @@ body.land .wheel-ptr { width: 32px; height: 42px; margin-left: -16px; top: -16px
   position: absolute; inset: 2px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 35% 30%, #8fd3ff, #2f7fe0 70%);
-  border: 3px solid #fff; color: #fff; font: 900 26px/1 inherit; font-family: inherit;
+  border: 3px solid #fff; color: #fff; font-family: inherit; font-weight: 900; font-size: 26px; line-height: 1;
   text-shadow: 0 2px 0 rgba(10,25,60,0.45);
   box-shadow: 0 3px 0 rgba(10,25,60,0.55), 0 6px 12px rgba(0,0,0,0.25);
 }
@@ -2004,3 +2005,75 @@ body.land #menu .wheel-btn .wheel-mini, body.land #menu .wheel-btn .quiz-mini { 
 body.land #menu .quiz-mini { font-size: 26px; }
 #menu .wheel-btn .wheel-mini { border-color: #ffd040; box-shadow: 0 0 0 2px #8a5a00, 0 3px 6px rgba(0, 0, 0, 0.3); }
 #menu .wheel-btn .wheel-mini::after { background: radial-gradient(circle at 38% 32%, #fff6c8, #ffd040 45%, #b87400); box-shadow: 0 0 0 2px #8a5a00; }
+
+/* ab v0.8.5: Zeichen in Kreisen exakt mittig – Textbox auf Versalhöhe gekürzt,
+   so liegen „!“, „?“ und Ziffern unabhängig von der Schrift in der Mitte */
+.cap-mid { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+
+/* ab v0.8.5: Gewinn-/Niete-Effekte am Glücksrad */
+.wheel-fx { position: absolute; inset: 0; z-index: 5; pointer-events: none; transition: opacity 0.4s; }
+.wheel-fx.out { opacity: 0; }
+.fx-burst {
+  position: absolute; inset: -22%; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 236, 140, 0.75) 0 7deg, rgba(255, 236, 140, 0) 7deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%); mask: radial-gradient(circle, #000 18%, transparent 68%);
+  animation: fx-burst-in 0.5s cubic-bezier(.2,1.4,.4,1) both, wheel-rays 6s linear infinite;
+}
+@keyframes fx-burst-in { from { opacity: 0; transform: scale(0.3); } }
+.fx-card {
+  position: absolute; left: 50%; top: 50%; min-width: 46%; max-width: 86%; padding: 10px 14px 12px;
+  transform: translate(-50%, -50%); border-radius: 18px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: linear-gradient(180deg, #fffbe6, #ffe48a); color: #7a4a00;
+  box-shadow: 0 0 0 3px #d49400, 0 0 0 5px #5a3300, 0 10px 24px rgba(0, 0, 0, 0.4), 0 0 30px 8px rgba(255, 226, 122, 0.7);
+  animation: fx-card-pop 0.6s cubic-bezier(.2,1.7,.4,1) both;
+}
+.fx-card > b { font-size: calc(var(--W) * 0.068); font-weight: 900; line-height: 1.1; white-space: nowrap; }
+.fx-ico { display: flex; align-items: center; justify-content: center; gap: 4px; height: calc(var(--W) * 0.2); }
+.fx-ico img { height: 100%; width: auto; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35)); animation: fx-ico-bob 0.9s 0.6s ease-in-out infinite alternate; }
+.fx-ico .coin { width: calc(var(--W) * 0.14); height: calc(var(--W) * 0.14); animation: fx-coin-spin 1s 0.5s ease-in-out infinite; }
+.fx-ico > b { font-size: calc(var(--W) * 0.15); font-weight: 900; line-height: 1; color: #fff; -webkit-text-stroke: 2px #b36b00; paint-order: stroke fill; }
+@keyframes fx-card-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-12deg); } 60% { opacity: 1; } }
+@keyframes fx-ico-bob { to { transform: translateY(-4px) scale(1.06); } }
+@keyframes fx-coin-spin { 50% { transform: scaleX(0.15); } }
+.fx-conf {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 12px; margin: -6px -4px; border-radius: 2px;
+  background: var(--c); opacity: 0;
+  animation: fx-conf 1.5s var(--d) cubic-bezier(.15,.7,.35,1) forwards;
+}
+.fx-conf.r { width: 9px; height: 9px; border-radius: 50%; }
+@keyframes fx-conf {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(0.4); }
+  55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * 0.6)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.1), calc(var(--y) + 70px)) rotate(var(--r)) scale(0.9); }
+}
+.wheel-wrap.win .wheel-ptr { animation: ptr-cheer 0.5s ease-in-out 3; }
+@keyframes ptr-cheer { 25% { transform: rotate(-14deg) translateY(-3px); } 75% { transform: rotate(14deg) translateY(-3px); } }
+/* Niete */
+.wheel-wrap.lose { animation: wheel-shake 0.45s ease-in-out; }
+@keyframes wheel-shake { 15% { transform: translateX(-7px) rotate(-1.5deg); } 35% { transform: translateX(6px) rotate(1.2deg); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
+.wheel-wrap.lose .wheel, .wheel-wrap.lose .wheel-hub { filter: grayscale(0.75) brightness(0.85); transition: filter 0.5s; }
+.wheel-wrap.lose .wb { animation: none; opacity: 0.25; filter: grayscale(1); box-shadow: 0 0 0 1.5px #6b3d00; }
+.wheel-wrap.lose .wheel-ptr { animation: ptr-droop 0.9s ease-out forwards; }
+@keyframes ptr-droop { 30% { transform: rotate(22deg) translateY(2px); } 55% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(16deg) translateY(2px); } }
+.fx-card.none {
+  background: linear-gradient(180deg, #f2f4f8, #c9d0dc); color: #4a5468;
+  box-shadow: 0 0 0 3px #8a94a6, 0 0 0 5px #3c4456, 0 8px 18px rgba(0, 0, 0, 0.4);
+  animation: fx-stamp 0.45s cubic-bezier(.5,0,.6,1) both;
+}
+.fx-card.none .ws-none { font-size: calc(var(--W) * 0.17); line-height: 1; color: #e04848; -webkit-text-stroke: 2px #7a1f1f; paint-order: stroke fill; }
+@keyframes fx-stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.4) rotate(8deg); }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(0.92) rotate(-4deg); }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(-4deg); }
+}
+.fx-dust {
+  position: absolute; left: 50%; top: 56%; width: 16px; height: 16px; margin: -8px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(220, 224, 232, 0.95), rgba(160, 168, 184, 0));
+  opacity: 0; animation: fx-dust 0.7s var(--d) ease-out forwards;
+}
+@keyframes fx-dust { 0% { opacity: 0.9; transform: translate(0, 0) scale(0.5); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(2.2); } }
+@media (prefers-reduced-motion: reduce) {
+  .fx-conf, .fx-dust, .fx-burst { display: none; }
+  .wheel-wrap.lose { animation: none; }
+}

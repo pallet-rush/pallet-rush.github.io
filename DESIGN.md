@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.8.4
+Stand: 04.12.2026 · Version 0.8.5
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -333,6 +333,17 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   Zeiger mit rotem Edelstein, der bei jedem Ticken kurz ausschlägt, goldener Ständer
   und sich langsam drehende Lichtstrahlen dahinter. Alles CSS/SVG, keine neuen Bilder.
   Das Mini-Rad im Menü hat passend einen Goldrand.
+- **Glücksrad-Ergebnis** (ab v0.8.5): nach dem Drehen erscheint über dem Rad ein Effekt.
+  Gewinn: goldener Strahlenkranz, Preis-Karte (großes Symbol + „+100 Münzen“ / „+1 Kran“)
+  springt federnd auf, ~30 Konfetti-Teile fliegen heraus, Lämpchen flackern, der Zeiger
+  wackelt jubelnd; bei Münzen fliegen zusätzlich Münzen zur Münzanzeige. Niete: Rad
+  wackelt, wird grau, Lämpchen gehen aus, der Zeiger sackt ab und ein graues Schild mit
+  rotem ✕ knallt wie ein Stempel auf (mit Staubwölkchen), dazu Doppel-Vibration. Der
+  Effekt blendet nach ca. 2–2,5 s aus. Bei „Bewegung reduzieren“ ohne Konfetti/Wackeln.
+- **Zeichen in Kreisen mittig** (ab v0.8.5): „!“ bzw. Ticketzahl im roten Punkt und das
+  „?“ des Quiz-Knopfs sitzen in einer auf Versalhöhe gekürzten Textbox (`.cap-mid`,
+  `text-box: trim-both cap alphabetic`) und sind damit schriftunabhängig genau mittig;
+  das Play-Dreieck ist über die viewBox optisch zentriert.
 - **Weiterspielen** nach „Alle Rampen belegt“: +1 Rampe aus dem Bonus-Vorrat
   (gratis) oder für 250 Münzen – so viel wie die Extra-Rampe im Bonus-Laden
   (ab v0.6.2; vorher 100–250 je nach Level, also billiger als der Bonus).
