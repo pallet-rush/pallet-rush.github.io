@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.7
+Stand: 04.12.2026 · Version 0.9.8
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -311,7 +311,9 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
   neu erzeugte Level nach den Plänen der Boss-Level (jedes 10.), aber mit eigenen Seeds –
   es gibt sie unter den normalen Leveln nicht. Erzeugt mit `tools/dailygen.html`
   (`dg.run(worker)`, 8 Varianten je Boss bis 100, 4 bis 300, danach 3; gleiche Pläne und
-  Ersatzstufen wie die normalen Boss-Level, also nicht leichter; jede Lösung nachgespielt).
+  Ersatzstufen wie die normalen Boss-Level, also nicht leichter; jede Lösung nachgespielt;
+  fehlende Varianten mit `dg.retry(worker, pass, maxTries)` nachgeholt – Stand v0.9.8:
+  344 Tageslevel, jedes Boss-Level hat mindestens eine Variante).
   Auswahl: nur Varianten mit `base <= maxLevel + 10`, deren Mechaniken der Spieler schon
   kennt (keine noch nicht freigeschalteten Fallen), davon die 40 nächstliegenden; per
   Datums-Hash gewählt, Farben neu gemischt (Lösung bleibt gültig). Der ganze Tag dasselbe
