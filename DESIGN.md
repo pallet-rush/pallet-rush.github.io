@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.1
+Stand: 04.12.2026 · Version 0.9.2
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -505,8 +505,15 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
     abgedunkelt, ein goldener Ring mit Pfeil zeigt auf das neue Objekt (LKW, Tor,
     Schranke, Ampel); das Erklärfenster rückt nach oben bzw. unten. Danach pulsiert der
     Ring noch 2,6 s. **Lexikon** in den Optionen: alle schon gesehenen Erklärungen.
-  - **Menü lebt**: ein kleiner LKW und ein Gabelstapler fahren ab und zu über die Straße;
-    Tönung nach Tageszeit (Morgen, Abend, Nacht – nachts mit Scheinwerfer).
+  - **Menü lebt**: Tönung nach Tageszeit (Morgen, Abend, Nacht). Ab v0.9.2 fahren
+    detaillierte Fahrzeuge **in der Perspektive des Hintergrundbilds** (js/menu-life.js,
+    `.ml-scene` deckt das Bild per cover exakt ab, Positionen in Bildpixeln 1024×2220,
+    Fluchtpunkt y≈1069): abwechselnd ein Koffer-LKW in Rückansicht (Pallet-Rush-Schrift,
+    Farbstreifen, Rollladen-Verriegelung, Rückleuchten – abends/nachts leuchtend, Abgas-
+    wölkchen), der auf der rechten Spur in die Ferne fährt und dabei kleiner wird, und ein
+    Gabelstapler mit Fahrer (Helm, Warnweste), Rundumleuchte und drehenden Rädern, der die
+    Straße quert – hin mit Kisten-Palette, zurück leer. Im Querformat fährt er kleiner und
+    weiter vorne, damit ihn die Menü-Knöpfe nicht verdecken. Nur wenn das Menü sichtbar ist.
   - **Spielstand sichern** (Optionen → Spielstand): Code kopieren oder als Datei
     speichern, Code/Datei laden (mit Rückfrage; der alte Stand wird vorher lokal
     gesichert). Code = „PR1Z:“ + Base64 des gzip-gepackten Spielstands.

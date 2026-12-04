@@ -13,6 +13,7 @@ import { loadSave, writeSave } from './save.js';
 import { t, setLang, detectLang, applyTexts, getLang } from './i18n.js';
 import { sfx, vibrate, unlockAudio, configureAudio, suspendAudio } from './audio.js';
 import { LiveLink, newCode, validCode } from './net/live.js';
+import { startMenuLife } from './menu-life.js';
 
 // Bonus-Items: Freischalt-Level und Münzpreis (siehe DESIGN.md).
 export const BOOSTERS = [
@@ -1347,6 +1348,7 @@ if (!save.stats.trucks) save.stats.trucks = Object.entries(save.levels).reduce((
 save.stats.maxStreak = Math.max(save.stats.maxStreak || 0, save.daily.streak || 0);
 writeSave(save);
 showMenu();
+startMenuLife();
 const incomingDuel = readDuelLink();
 const incomingLive = readLiveLink();
 bootSplash().then(() => setTimeout(() => (incomingLive ? liveJoin(incomingLive) : incomingDuel ? showChallenge(incomingDuel) : checkDaily()), incomingDuel || incomingLive ? 250 : 700));

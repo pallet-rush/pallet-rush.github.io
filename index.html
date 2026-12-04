@@ -190,8 +190,96 @@
 
 <!-- Hauptmenü -->
 <div id="menu" class="screen menu-art">
-  <div class="menu-fx" aria-hidden="true"><div class="bg"></div><div class="rays"></div><i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i><i class="spark s4"></i><div class="shade"></div><div class="daytint"></div>
-    <div class="menu-life"><div class="ml-truck"><svg viewBox="0 0 120 56"><rect x="2" y="6" width="74" height="36" rx="5" fill="#f4f7fb" stroke="#1d3a6e" stroke-width="3"/><rect x="8" y="12" width="20" height="24" rx="3" fill="#ff5a5f"/><rect x="30" y="12" width="20" height="24" rx="3" fill="#4aa8ff"/><rect x="52" y="12" width="18" height="24" rx="3" fill="#ffd23f"/><path d="M78 42V18q0-6 6-6h12q5 0 8 4l10 13q3 4 3 9v4z" fill="#ff8a1f" stroke="#1d3a6e" stroke-width="3"/><path d="M86 18h10l8 11H86z" fill="#bfe6ff" stroke="#1d3a6e" stroke-width="2"/><circle cx="22" cy="46" r="8" fill="#2a2f3a" stroke="#1d3a6e" stroke-width="2"/><circle cx="58" cy="46" r="8" fill="#2a2f3a" stroke="#1d3a6e" stroke-width="2"/><circle cx="98" cy="46" r="8" fill="#2a2f3a" stroke="#1d3a6e" stroke-width="2"/><circle cx="22" cy="46" r="3" fill="#dfe7ef"/><circle cx="58" cy="46" r="3" fill="#dfe7ef"/><circle cx="98" cy="46" r="3" fill="#dfe7ef"/><rect class="ml-light" x="112" y="30" width="5" height="5" rx="1.5" fill="#fff59d"/></svg></div><div class="ml-fork"><svg viewBox="0 0 70 56"><rect x="6" y="2" width="5" height="44" fill="#5a6372"/><rect x="0" y="30" width="22" height="4" fill="#3b4250"/><rect x="2" y="16" width="16" height="14" rx="2" fill="#a66bff" stroke="#1d3a6e" stroke-width="2"/><path d="M14 46V22h20l8 10h16v14z" fill="#ffc21a" stroke="#1d3a6e" stroke-width="3"/><path d="M34 22V8h14l4 14" fill="none" stroke="#1d3a6e" stroke-width="3"/><circle cx="24" cy="47" r="7" fill="#2a2f3a"/><circle cx="50" cy="47" r="7" fill="#2a2f3a"/></svg></div></div>
+  <div class="menu-fx" aria-hidden="true"><div class="bg"><div class="ml-scene">
+      <div class="ml-veh ml-truck"><svg viewBox="0 0 100 112">
+        <defs>
+          <linearGradient id="mlBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#eef2f8"/><stop offset="1" stop-color="#c9d3e1"/></linearGradient>
+          <linearGradient id="mlBoxSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.16"/><stop offset="0.12" stop-color="#000" stop-opacity="0"/><stop offset="0.88" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.2"/></linearGradient>
+          <linearGradient id="mlDoor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfcfe"/><stop offset="1" stop-color="#d9e1ec"/></linearGradient>
+          <linearGradient id="mlBar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d8899"/><stop offset="0.5" stop-color="#f5f8fc"/><stop offset="1" stop-color="#7d8899"/></linearGradient>
+          <linearGradient id="mlTire" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#14171d"/><stop offset="0.5" stop-color="#3b414d"/><stop offset="1" stop-color="#14171d"/></linearGradient>
+          <radialGradient id="mlTail" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="#ffd6cf"/><stop offset="0.45" stop-color="#ff3b2b"/><stop offset="1" stop-color="#a50f08"/></radialGradient>
+          <radialGradient id="mlAmber" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="#fff2c4"/><stop offset="0.5" stop-color="#ffa31a"/><stop offset="1" stop-color="#b85f00"/></radialGradient>
+        </defs>
+        <ellipse cx="50" cy="107.5" rx="49" ry="4.5" fill="#000" opacity="0.35"/>
+        <g class="ml-puffs"><circle class="pf p1" cx="14" cy="98" r="3"/><circle class="pf p2" cx="14" cy="98" r="3"/><circle class="pf p3" cx="14" cy="98" r="3"/></g>
+        <rect x="1" y="22" width="5" height="15" rx="1.8" fill="#262b35"/><rect x="5" y="28" width="3" height="2" fill="#262b35"/>
+        <rect x="94" y="22" width="5" height="15" rx="1.8" fill="#262b35"/><rect x="92" y="28" width="3" height="2" fill="#262b35"/>
+        <rect x="12" y="88" width="9.5" height="18" rx="3" fill="url(#mlTire)"/><rect x="22.5" y="88" width="9.5" height="18" rx="3" fill="url(#mlTire)"/>
+        <rect x="68" y="88" width="9.5" height="18" rx="3" fill="url(#mlTire)"/><rect x="78.5" y="88" width="9.5" height="18" rx="3" fill="url(#mlTire)"/>
+        <rect x="11" y="94" width="22" height="11" rx="1.5" fill="#1b1f27"/><rect x="67" y="94" width="22" height="11" rx="1.5" fill="#1b1f27"/>
+        <rect x="13" y="100" width="18" height="2" fill="#e8edf3" opacity="0.8"/><rect x="69" y="100" width="18" height="2" fill="#e8edf3" opacity="0.8"/>
+        <rect x="8" y="83" width="84" height="6" fill="#2c3340"/>
+        <rect x="7" y="4" width="86" height="80" rx="4" fill="url(#mlBox)" stroke="#1d2a4a" stroke-width="2.5"/>
+        <rect x="7" y="4" width="86" height="80" rx="4" fill="url(#mlBoxSide)"/>
+        <rect x="11" y="6.5" width="78" height="2.6" rx="1.3" fill="#fff"/>
+        <rect x="10" y="9" width="4.5" height="2.6" rx="1" fill="url(#mlAmber)"/><rect x="85.5" y="9" width="4.5" height="2.6" rx="1" fill="url(#mlAmber)"/>
+        <rect x="11" y="13" width="78" height="63" rx="2" fill="#a9b5c6"/>
+        <rect x="12" y="14" width="37.4" height="61" rx="1.2" fill="url(#mlDoor)"/><rect x="50.6" y="14" width="37.4" height="61" rx="1.2" fill="url(#mlDoor)"/>
+        <g fill="#3a4354"><rect x="10.5" y="19" width="3" height="4" rx="0.8"/><rect x="10.5" y="43" width="3" height="4" rx="0.8"/><rect x="10.5" y="67" width="3" height="4" rx="0.8"/><rect x="86.5" y="19" width="3" height="4" rx="0.8"/><rect x="86.5" y="43" width="3" height="4" rx="0.8"/><rect x="86.5" y="67" width="3" height="4" rx="0.8"/></g>
+        <text x="50" y="31" text-anchor="middle" class="ml-logo">PALLET</text>
+        <text x="50" y="43" text-anchor="middle" class="ml-logo rush">RUSH</text>
+        <g><rect x="12" y="57" width="19" height="7" fill="#ff5a4f"/><rect x="31" y="57" width="18.4" height="7" fill="#3d8bff"/><rect x="50.6" y="57" width="18.7" height="7" fill="#ffc928"/><rect x="69.3" y="57" width="18.7" height="7" fill="#36c26b"/><rect x="12" y="57" width="76" height="2" fill="#fff" opacity="0.35"/></g>
+        <g fill="url(#mlBar)" stroke="#5d6879" stroke-width="0.4"><rect x="21" y="14.5" width="2.4" height="60"/><rect x="40" y="14.5" width="2.4" height="60"/><rect x="57.6" y="14.5" width="2.4" height="60"/><rect x="76.6" y="14.5" width="2.4" height="60"/></g>
+        <g fill="#4b5566"><rect x="19.5" y="47" width="6" height="2.6" rx="1"/><rect x="38.5" y="47" width="6" height="2.6" rx="1"/><rect x="56" y="47" width="6" height="2.6" rx="1"/><rect x="75" y="47" width="6" height="2.6" rx="1"/></g>
+        <line x1="50" y1="14" x2="50" y2="75" stroke="#7b8798" stroke-width="1.4"/>
+        <rect class="ml-tail" x="9.5" y="77" width="9" height="6" rx="1.6" fill="url(#mlTail)" stroke="#5a0b06" stroke-width="0.6"/><rect x="19" y="77" width="4" height="6" rx="1.2" fill="url(#mlAmber)" stroke="#6b3b00" stroke-width="0.6"/>
+        <rect class="ml-tail" x="81.5" y="77" width="9" height="6" rx="1.6" fill="url(#mlTail)" stroke="#5a0b06" stroke-width="0.6"/><rect x="77" y="77" width="4" height="6" rx="1.2" fill="url(#mlAmber)" stroke="#6b3b00" stroke-width="0.6"/>
+        <g><rect x="11" y="89.5" width="78" height="4.5" rx="1" fill="#e53935"/><g fill="#fff"><rect x="19" y="89.5" width="7" height="4.5"/><rect x="33" y="89.5" width="7" height="4.5"/><rect x="60" y="89.5" width="7" height="4.5"/><rect x="74" y="89.5" width="7" height="4.5"/></g></g>
+        <rect x="40" y="84.5" width="20" height="7.5" rx="1.2" fill="#fdfdfb" stroke="#2c3340" stroke-width="0.8"/><rect x="40.6" y="85.1" width="2.6" height="6.3" fill="#2b5bd7"/>
+        <text x="51.5" y="90.4" text-anchor="middle" class="ml-plate">PR 091</text>
+      </svg></div>
+      <div class="ml-veh ml-fork"><svg viewBox="0 0 140 104">
+        <defs>
+          <linearGradient id="mlYel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="0.35" stop-color="#ffc21a"/><stop offset="1" stop-color="#d98a00"/></linearGradient>
+          <linearGradient id="mlSteel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a5262"/><stop offset="0.45" stop-color="#9aa5b6"/><stop offset="1" stop-color="#3a4150"/></linearGradient>
+          <linearGradient id="mlWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2c06a"/><stop offset="1" stop-color="#c98a2f"/></linearGradient>
+          <linearGradient id="mlRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a6b"/><stop offset="0.5" stop-color="#ef3b2c"/><stop offset="1" stop-color="#b8241a"/></linearGradient>
+          <linearGradient id="mlBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc0ff"/><stop offset="0.5" stop-color="#2f86f0"/><stop offset="1" stop-color="#1c5cbf"/></linearGradient>
+          <radialGradient id="mlRim" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#ffe9a0"/><stop offset="0.6" stop-color="#ffc21a"/><stop offset="1" stop-color="#c47e00"/></radialGradient>
+        </defs>
+        <ellipse cx="68" cy="100" rx="68" ry="4" fill="#000" opacity="0.33"/>
+        <rect x="33" y="8" width="5" height="86" fill="url(#mlSteel)" stroke="#262c37" stroke-width="1.2"/>
+        <line x1="35.5" y1="12" x2="35.5" y2="70" stroke="#1d222b" stroke-width="1.2" stroke-dasharray="1.6 1"/>
+        <g class="ml-load">
+          <rect x="1" y="80" width="30" height="3" rx="0.8" fill="url(#mlWood)" stroke="#7a4e14" stroke-width="0.8"/>
+          <g fill="#c4862c" stroke="#7a4e14" stroke-width="0.7"><rect x="2" y="83" width="5" height="4.5"/><rect x="13.5" y="83" width="5" height="4.5"/><rect x="25" y="83" width="5" height="4.5"/></g>
+          <rect x="1" y="87" width="30" height="2" fill="url(#mlWood)" stroke="#7a4e14" stroke-width="0.7"/>
+          <rect class="cr1" x="2" y="61" width="28" height="19" rx="2" fill="url(#mlRed)" stroke="#6e130c" stroke-width="1.2"/>
+          <rect x="2" y="61" width="28" height="4" rx="1.5" fill="#fff" opacity="0.28"/><rect x="11" y="68" width="10" height="3.2" rx="1.6" fill="#6e130c" opacity="0.75"/>
+          <rect class="cr2" x="4" y="43" width="24" height="18" rx="2" fill="url(#mlBlue)" stroke="#123d82" stroke-width="1.2"/>
+          <rect x="4" y="43" width="24" height="4" rx="1.5" fill="#fff" opacity="0.3"/><rect x="11" y="50" width="10" height="3.2" rx="1.6" fill="#123d82" opacity="0.75"/>
+          <rect x="21" y="44.5" width="5" height="5" rx="0.8" fill="#fff" opacity="0.85"/>
+        </g>
+        <path d="M27 62 h4 v30 h-4 z M0 89.3 L28 89.3 L28 93 L1.5 93 Q0 93 0 91.6 Z" fill="#2f3542" stroke="#161a22" stroke-width="0.8"/>
+        <rect x="28" y="56" width="6" height="38" rx="1" fill="#3a4150" stroke="#1d222b" stroke-width="0.8"/>
+        <rect x="31" y="6" width="10" height="4" rx="1" fill="#2f3542"/>
+        <path d="M62 60 L67 10 M105 48 L103 10" stroke="#262b35" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+        <rect x="60" y="7" width="49" height="4.5" rx="2" fill="#2f3542"/>
+        <path d="M66 9.3 h40" stroke="#5c6576" stroke-width="1" stroke-dasharray="3 2.5"/>
+        <rect class="ml-beacon" x="96" y="1" width="7" height="6.5" rx="3" fill="#ff8a00" stroke="#7a3d00" stroke-width="0.8"/>
+        <path d="M86 66 V46 q0-4 4-4 h6 q3 0 3 3 v21 z" fill="#2b313c"/>
+        <path d="M79 64 L76 44 Q76 39 81 39 H88 Q92 39 92 44 V64 Z" fill="#ff7a1a" stroke="#8a3a00" stroke-width="1"/>
+        <path d="M80 47 h11 M80 53 h11" stroke="#e8f04a" stroke-width="2.2"/>
+        <circle cx="84" cy="31" r="7" fill="#f3c49c" stroke="#7a4a2a" stroke-width="0.9"/>
+        <circle cx="80.5" cy="31" r="1" fill="#2a2a2a"/>
+        <path d="M76.5 29 Q76 21 84 21 Q92 21 91.5 29 Z" fill="#ffd21f" stroke="#8a6a00" stroke-width="0.9"/>
+        <rect x="74.5" y="28" width="12" height="2.2" rx="1" fill="#f0b800"/>
+        <path d="M80 47 L71 52" stroke="#ff7a1a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M66 66 L72 48" stroke="#262b35" stroke-width="2.4" stroke-linecap="round"/>
+        <ellipse cx="72" cy="48" rx="5" ry="1.8" transform="rotate(-20 72 48)" fill="none" stroke="#1d222b" stroke-width="1.8"/>
+        <path d="M38 92 V66 Q38 60 44 60 H62 L68 66 H104 V54 Q104 46 112 46 H126 Q134 46 134 55 V88 Q134 92 130 92 Z" fill="url(#mlYel)" stroke="#3b2a05" stroke-width="2"/>
+        <path d="M44 63 H61 M70 69 H104" stroke="#fff4c2" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
+        <path d="M108 50 H128" stroke="#fff4c2" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+        <g><path d="M106 78 h26 v8 h-26 z" fill="#2b313c"/><path d="M109 78 l-3 8 M115 78 l-3 8 M121 78 l-3 8 M127 78 l-3 8 M133 78 l-3 8" stroke="#ffd21f" stroke-width="2.4"/></g>
+        <rect x="122" y="40" width="3" height="8" rx="1" fill="#3a4150"/>
+        <circle class="ml-head" cx="41.5" cy="66" r="2.6" fill="#fff8c4" stroke="#7a6a00" stroke-width="0.7"/>
+        <path d="M36 88 Q40 72 52 72 Q64 72 67 88" fill="#2b313c"/>
+        <path d="M101 90 Q104 78 114 78 Q124 78 127 90" fill="#2b313c"/>
+        <g class="ml-wheel"><circle cx="52" cy="88" r="12" fill="#1c1f26"/><circle cx="52" cy="88" r="12" fill="none" stroke="#3a404c" stroke-width="2" stroke-dasharray="3 2.3"/><circle cx="52" cy="88" r="6.5" fill="url(#mlRim)" stroke="#6b4600" stroke-width="0.8"/><g fill="#6b4600"><circle cx="52" cy="84.6" r="1"/><circle cx="55.4" cy="88" r="1"/><circle cx="52" cy="91.4" r="1"/><circle cx="48.6" cy="88" r="1"/></g><circle cx="52" cy="88" r="1.8" fill="#3a404c"/></g>
+        <g class="ml-wheel"><circle cx="114" cy="90" r="10" fill="#1c1f26"/><circle cx="114" cy="90" r="10" fill="none" stroke="#3a404c" stroke-width="2" stroke-dasharray="3 2.3"/><circle cx="114" cy="90" r="5.4" fill="url(#mlRim)" stroke="#6b4600" stroke-width="0.8"/><g fill="#6b4600"><circle cx="114" cy="87.2" r="0.9"/><circle cx="116.8" cy="90" r="0.9"/><circle cx="114" cy="92.8" r="0.9"/><circle cx="111.2" cy="90" r="0.9"/></g><circle cx="114" cy="90" r="1.5" fill="#3a404c"/></g>
+      </svg></div>
+    </div></div><div class="rays"></div><i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i><i class="spark s4"></i><div class="shade"></div><div class="daytint"></div>
   </div>
   <div class="menu-top">
     <div class="menu-left">
