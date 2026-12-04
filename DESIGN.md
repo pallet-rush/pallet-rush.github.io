@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 04.12.2026 · Version 0.9.0
+Stand: 04.12.2026 · Version 0.9.1
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -492,11 +492,13 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
 
 ## 9. Optik und Präsentation
 
+- **Ab v0.9.1**: Rote Zähler-Abzeichen an den Menü-Kacheln (z. B. Erfolge) werden nicht mehr abgeschnitten.
 - **Ab v0.9.0**:
   - **Levelauswahl als Weltkarte**: je Welt ein geschwungener Straßen-Weg (4 Level pro
     Reihe, Schlangenlinie) über dem blassen Welt-Bild; geschaffte Strecke golden, ein
     kleiner LKW wippt über dem aktuellen Level. Die alte Rasteransicht ist als
     `showLevelsGrid` noch im Code (zum schnellen Zurückwechseln).
+    Ab v0.9.1 bleibt der Zurück-Button unten fest sichtbar (vorher erst nach allen Welten).
   - **Sieg-Fenster**: Sterne knallen nacheinander ein, goldener Strahlenkranz hinter
     den Sternen, Konfetti, Zeit und „Neue Bestzeit!“.
   - **Erklär-Spotlight**: beim ersten Auftauchen einer Mechanik wird der Rest des Levels

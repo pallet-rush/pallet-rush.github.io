@@ -2260,3 +2260,11 @@ body:not(.land) #menu .ml-fork { width: 46px; bottom: 2px; }
 #modal-panel .btn.ach-claim { align-self: center; height: auto; min-height: 0; margin: 0; padding: 9px 11px 11px; line-height: 1; }
 .lv-cal { flex: none; width: 16px; height: 16px; border-radius: 4px; background: linear-gradient(180deg, #e0321f 0 35%, #fff 35%); box-shadow: 0 0 0 1.5px #8f1d14; }
 .tile-btn .wheel-badge { z-index: 5; }
+/* v0.9.1: Kachel-Abzeichen nicht abschneiden (Glanz-::after ist aus) */
+.tile-btn { overflow: visible; }
+/* v0.9.1: Weltkarte – Zurück-Button bleibt unten sichtbar */
+.panel.map > .actions {
+  position: sticky; bottom: -14px; z-index: 6;
+  margin: 0 -18px -14px; padding: 10px 18px 14px;
+  background: linear-gradient(180deg, rgba(255, 243, 214, 0) 0, #fff3d6 14px);
+}
