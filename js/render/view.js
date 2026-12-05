@@ -30,9 +30,9 @@ const FW = 390; // Breite der Fabrik (Hochformat: ganze Szene)
 const LOT_W = 372; // Querformat: Breite des Hofs rechts neben der Fabrik
 const LAND_H = 434; // Querformat: Höhe der Szene (Halle bis Rampenstraße)
 const DIR_ANGLE = { R: 0, D: Math.PI / 2, L: Math.PI, U: -Math.PI / 2 };
-// Ab v0.9.9 schmaler (vorher 30) und mit weniger Rand zum Hof (LOT_PAD, vorher 8),
-// damit der Hof und damit die LKWs größer werden (leichter zu tippen).
-const ROAD_W = 26;
+// Ringstraße: breit genug, dass fahrende LKWs bequem draufpassen (v0.9.9 war sie mit 26
+// zu schmal). Ab v0.9.9 weniger Rand zum Hof (LOT_PAD, vorher 8) → größere LKWs.
+const ROAD_W = 30;
 const LOT_PAD = 3;
 const CORNER = 26;
 const REV_R = 30; // Radius beim Rückwärts-Einparken
@@ -280,16 +280,17 @@ export class GameView {
     if (land) {
       // Ring rechts neben der Fabrik; seine Unterseite ist die Rampenstraße
       L.x1 = FW + 10;
-      L.x2 = this.VW - 14;
-      L.rT = T + 8;
+      L.x2 = this.VW - 20;
+      L.rT = T + 10;
       L.rB = L.RY;
       L.RB = L.RY;
     } else {
       // ab v0.9.9: untere Ringstraße läuft hinter der Boni-Leiste (der Hof endet knapp
-      // über den Boni), seitliche Straßen weiter am Rand → größerer Hof
+      // über den Boni) → größerer Hof
       L.RB = Math.max(L.RY + 250, B + ROAD_W / 2 + LOT_PAD - 4);
-      L.x1 = 10;
-      L.x2 = FW - 10;
+      // Abstand zum Bildrand, damit die Straße samt Ausfahrt ganz zu sehen ist
+      L.x1 = 19;
+      L.x2 = FW - 19;
       L.rT = L.RY;
       L.rB = L.RB;
     }

@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 05.12.2026 · Version 0.9.9
+Stand: 05.12.2026 · Version 0.9.10
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -564,12 +564,14 @@ Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren m
 - Der Stau ist ein freier, dichter Haufen ohne Rasterlinien auf hellem Beton,
   in wechselnden Formen; in späteren Welten stehen viele LKWs schräg und
   durcheinander. Der Hof wird mittig und so groß wie möglich eingepasst.
-- Größere LKWs zum leichteren Tippen (ab v0.9.9): Ringstraße 26 statt 30 breit, Hofrand 3
-  statt 8, Seitenstraßen im Hochformat am Bildrand (x 10 / 380 statt 22 / 368), untere
-  Ringstraße läuft hinter der Boni-Leiste, Rollenbahn im Hochformat 14 näher an der Fabrik,
+- Größere LKWs zum leichteren Tippen (ab v0.9.9): Hofrand 3 statt 8, untere Ringstraße
+  läuft hinter der Boni-Leiste, Rollenbahn im Hochformat 14 näher an der Fabrik,
   Obergrenze der Feldgröße 34 (hoch) / 52 (quer) statt 30 / 40. Boni-Knöpfe kleiner
-  (hoch 50–64 px statt 62–82, quer 40–58 statt 46–70). Ergebnis z. B. Level 325 auf
-  375×812: Feld 26 statt 22,7 (+15 %). Plaketten größer: Kühl-LKW cell × 0,5 (an der Rampe
+  (hoch 50–64 px statt 62–82, quer 40–58 statt 46–70). Die Ringstraße bleibt 30 breit
+  und mit Abstand zum Bildrand (hoch x 19 / 371, quer bis VW − 20) – in v0.9.9 war sie
+  26 breit am Rand, da passten fahrende LKWs nicht mehr drauf und die Ausfahrt war kaum
+  zu sehen (v0.9.10 zurückgenommen). Ergebnis z. B. Level 325 auf 375×812: Feld 24,3
+  statt 22,7 (+7 %), quer 40,1. Plaketten größer: Kühl-LKW cell × 0,5 (an der Rampe
   11 statt 9) mit größerer Zahl, Eilauftrag cell × 0,46, Koop-Abzeichen cell × 0,36,
   Konvoi-Kupplung cell × 0,3.
 - Torhallen (ab v0.5.1) stehen ganz außen am Stau, das Tor zeigt in den Hof.
