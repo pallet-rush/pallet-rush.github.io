@@ -3428,7 +3428,7 @@ export function drawCoolBadge(ctx, x, y, r, text = '', urgent = false) {
   circle(ctx, x, y, r * 0.88, col);
   drawSnowflake(ctx, x, y, r * 1.25);
   if (text !== '') {
-    const bx = x + r * 1.05, by = y + r * 0.7, br = r * 0.62;
+    const bx = x + r * 1.0, by = y + r * 0.72, br = r * 0.72; // Zahl ab v0.9.9 größer
     circle(ctx, bx, by, br * 1.12, '#ffffff');
     circle(ctx, bx, by, br * 0.92, '#1d2a4a');
     outlinedText(ctx, String(text), bx, by + br * 0.05, br * 1.25, '#ffffff', '#1d2a4a', br * 0.15);

@@ -1049,15 +1049,16 @@ svg { display: block; }
 
 /* ---------- Runde Boni-Buttons (glänzende Kreise wie Spielkugeln) ---------- */
 #boosters {
-  gap: clamp(6px, 3vw, 16px);
-  padding-top: 10px;
+  gap: clamp(10px, 4.5vw, 22px);
+  padding-top: 8px;
   background: none;
 }
 #boosters .booster,
 #boosters .booster:not(.locked) {
   flex: 0 0 auto;
-  width: clamp(62px, 19vw, 82px);
-  height: clamp(62px, 19vw, 82px);
+  /* ab v0.9.9 kleiner (vorher 62–82 px): mehr Platz für den Hof */
+  width: clamp(50px, 14.5vw, 64px);
+  height: clamp(50px, 14.5vw, 64px);
   max-width: none;
   padding: 0;
   border-radius: 50%;
@@ -1100,10 +1101,10 @@ svg { display: block; }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
 }
 #boosters .booster .b-count {
-  top: -4px; right: -4px;
-  min-width: 28px; height: 28px;
-  border-radius: 14px;
-  font-size: 16px;
+  top: -4px; right: -6px;
+  min-width: 23px; height: 23px;
+  border-radius: 12px;
+  font-size: 13.5px;
   z-index: 3;
 }
 #boosters .booster:active { transform: translateY(3px) scale(0.96); }
@@ -1719,8 +1720,8 @@ body.land #boosters {
 }
 body.land #boosters .booster,
 body.land #boosters .booster:not(.locked) {
-  width: clamp(46px, 15.5vh, 70px);
-  height: clamp(46px, 15.5vh, 70px);
+  width: clamp(40px, 12.5vh, 58px);
+  height: clamp(40px, 12.5vh, 58px);
 }
 body.land .duel-tag { font-size: 11px; }
 

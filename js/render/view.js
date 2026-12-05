@@ -30,7 +30,10 @@ const FW = 390; // Breite der Fabrik (Hochformat: ganze Szene)
 const LOT_W = 372; // Querformat: Breite des Hofs rechts neben der Fabrik
 const LAND_H = 434; // Querformat: Höhe der Szene (Halle bis Rampenstraße)
 const DIR_ANGLE = { R: 0, D: Math.PI / 2, L: Math.PI, U: -Math.PI / 2 };
-const ROAD_W = 30;
+// Ab v0.9.9 schmaler (vorher 30) und mit weniger Rand zum Hof (LOT_PAD, vorher 8),
+// damit der Hof und damit die LKWs größer werden (leichter zu tippen).
+const ROAD_W = 26;
+const LOT_PAD = 3;
 const CORNER = 26;
 const REV_R = 30; // Radius beim Rückwärts-Einparken
 const PALLET = 12; // Palettengröße auf den Bändern
@@ -267,7 +270,9 @@ export class GameView {
     const { cx, cy, rx, ry } = L.ell;
     L.M = { x: cx, y: cy + ry };
     L.S = { x: cx, y: cy + ry + 20 };
-    L.D = L.M.y + 76; // Rollenbahn (darüber: Rutschen von den drei Ausläufen)
+    // Rollenbahn (darüber: Rutschen von den drei Ausläufen). Ab v0.9.9 im Hochformat 62 statt 76
+    // → mehr Platz für den Hof; im Querformat hängt die Hofhöhe an der Rampenstraße, dort 76.
+    L.D = L.M.y + (land ? 76 : 62);
     L.wallY = L.D + 18;
     L.bayTop = L.D + 28;
     L.bayH = 116;
@@ -275,14 +280,16 @@ export class GameView {
     if (land) {
       // Ring rechts neben der Fabrik; seine Unterseite ist die Rampenstraße
       L.x1 = FW + 10;
-      L.x2 = this.VW - 22;
-      L.rT = T + 14;
+      L.x2 = this.VW - 14;
+      L.rT = T + 8;
       L.rB = L.RY;
       L.RB = L.RY;
     } else {
-      L.RB = Math.max(L.RY + 250, B - ROAD_W / 2 - 6);
-      L.x1 = 22;
-      L.x2 = FW - 22;
+      // ab v0.9.9: untere Ringstraße läuft hinter der Boni-Leiste (der Hof endet knapp
+      // über den Boni), seitliche Straßen weiter am Rand → größerer Hof
+      L.RB = Math.max(L.RY + 250, B + ROAD_W / 2 + LOT_PAD - 4);
+      L.x1 = 10;
+      L.x2 = FW - 10;
       L.rT = L.RY;
       L.rB = L.RB;
     }
@@ -304,7 +311,7 @@ export class GameView {
     L.cd = Math.min(22, (L.bayH - 6) / 5.15); // Fahrzeug-Maßstab an den Rampen
     L.slotW = Math.min(L.bayW - 8, L.cd * 0.84 + 16); // sichtbare Buchtbreite: knapp LKW-Breite
     // Hof (Stau) im Inneren des Rings
-    const inner = { x: L.x1 + ROAD_W / 2 + 8, y: L.rT + ROAD_W / 2 + 8, x2: L.x2 - ROAD_W / 2 - 8, y2: L.rB - ROAD_W / 2 - 8 };
+    const inner = { x: L.x1 + ROAD_W / 2 + LOT_PAD, y: L.rT + ROAD_W / 2 + LOT_PAD, x2: L.x2 - ROAD_W / 2 - LOT_PAD, y2: L.rB - ROAD_W / 2 - LOT_PAD };
     L.inner = inner;
     L.lotC = { x: (inner.x + inner.x2) / 2, y: (inner.y + inner.y2) / 2 };
     const g = this.game || this.demo;
@@ -336,7 +343,7 @@ export class GameView {
       my = Math.max(my, (y1 - y0) / 2);
       const iw = inner.x2 - inner.x;
       const ih = inner.y2 - inner.y;
-      L.cl = Math.min(land ? 40 : 30, iw / (2 * mx), ih / (2 * my));
+      L.cl = Math.min(land ? 52 : 34, iw / (2 * mx), ih / (2 * my)); // ab v0.9.9 höhere Obergrenze (vorher 40 / 30)
       L.lotO = { x: L.lotC.x - L.cl * (x0 + x1) / 2, y: L.lotC.y - L.cl * (y0 + y1) / 2 };
       L.ca = ca;
       L.sa = sa;
@@ -1353,7 +1360,7 @@ export class GameView {
         const left = Math.max(0, g.coolLeft(tv.t));
         const urg = left <= 1;
         const sc2 = urg ? 1 + 0.12 * Math.sin(now / 90) : 1;
-        P.drawCoolBadge(ctx, x + w / 2 + 11, y - 1, 9 * sc2, String(left), urg);
+        P.drawCoolBadge(ctx, x + w / 2 + 13, y - 1, 11 * sc2, String(left), urg);
       }
       const hex = full ? '#22c55e' : COLORS[comps[0].color].hex;
       ctx.save();
@@ -1997,7 +2004,7 @@ export class GameView {
       const c = this.coop;
       for (const tv of lot) {
         if (c.owner[tv.id] === c.me) continue;
-        const r = Math.max(5, tv.cell * 0.28);
+        const r = Math.max(6.5, tv.cell * 0.36);
         P.drawBadge(ctx, tv.x + r * 0.9, tv.y + r * 0.9, r, c.color, c.initial);
       }
     }
@@ -2007,17 +2014,18 @@ export class GameView {
       if (!(t.pair > t.id)) continue;
       const o = this.tvs[t.pair];
       if (!o || o.state !== 'lot') continue;
-      P.drawConvoyLink(ctx, tv.x, tv.y, o.x, o.y, Math.max(3.5, tv.cell * 0.24), now);
+      P.drawConvoyLink(ctx, tv.x, tv.y, o.x, o.y, Math.max(4, tv.cell * 0.3), now);
     }
     // Marker: Eilaufträge, Ketten, Kühl-LKWs
     for (const tv of lot) {
       const t = tv.t;
-      if (t.cool && g.status !== undefined) P.drawCoolBadge(ctx, tv.x, tv.y + L_OFF(tv), Math.max(7, tv.cell * 0.36), String(t.cool + 1));
+      // Plaketten ab v0.9.9 größer (vorher cell × 0,36 bzw. feste 8)
+      if (t.cool && g.status !== undefined) P.drawCoolBadge(ctx, tv.x, tv.y + L_OFF(tv), Math.max(9, tv.cell * 0.5), String(t.cool + 1));
       if (t.rush && g.status !== undefined) {
         const left = Math.max(0, t.rush - g.moves);
         const urgent = left <= 2;
         const sc = urgent ? 1 + 0.12 * Math.sin(now / 90) : 1;
-        P.drawBadge(ctx, tv.x, tv.y - L_OFF(tv), 8 * sc, urgent ? '#ff2d3d' : '#ff8a00', String(left));
+        P.drawBadge(ctx, tv.x, tv.y - L_OFF(tv), Math.max(9, tv.cell * 0.46) * sc, urgent ? '#ff2d3d' : '#ff8a00', String(left));
       }
       // Ab v0.7.5 deutlich größer und auf dunkler Scheibe, damit man sie gut sieht
       if (t.lock >= 0 && g.isLocked(t)) {
