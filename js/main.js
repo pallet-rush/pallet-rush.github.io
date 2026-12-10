@@ -162,6 +162,7 @@ let levelNo = 1;
 let hintShown = false;
 let warnOn = false;
 let pending = false; // Bonus wartet auf Ende der Animationen
+let wonHandled = false; // Sieg schon gemeldet (gegen doppelte Belohnung)
 let selecting = null; // 'crane' | 'forklift'
 let attempt = 1;      // Versuch im aktuellen Level (für Sterne)
 let usedBoosters = 0; // eingesetzte Boni im aktuellen Versuch (Erfolg „ohne Bonus“)
@@ -221,6 +222,7 @@ function startLevel(n, lvObj = null) {
   game = new Game(lvObj || LEVELS[n - 1]);
   playClock = { ms: 0, last: 0, started: false };
   pending = false;
+  wonHandled = false;
   setSelecting(null);
   $('#menu').classList.add('hidden');
   $('#hud').classList.remove('hidden');
@@ -515,7 +517,8 @@ function levelRecord(n) {
 }
 
 function handleWon() {
-  if (!game) return;
+  if (!game || wonHandled) return;
+  wonHandled = true;
   setSelecting(null);
   if (coop) { coopEnd(true); return; }
   if (duel) { duelWon(); return; }
@@ -2712,3 +2715,16 @@ function coopEnd(won) {
   });
   bindPick();
 }
+
+// Notbremse (ab v1.1.4): Ist das Level laut Spiellogik gewonnen, aber kein Sieg-Fenster da,
+// obwohl die Anzeige seit 3 s ruht (oder seit 12 s überhaupt), wird der Sieg trotzdem gemeldet.
+let wonWait = 0;
+setInterval(() => {
+  if (!game || game.status !== 'won' || wonHandled || modalOpen()) { wonWait = 0; return; }
+  wonWait += view.isIdle() ? 4 : 1;
+  if (wonWait >= 12) {
+    wonWait = 0;
+    view.endEv = null;
+    handleWon();
+  }
+}, 1000);

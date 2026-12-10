@@ -523,6 +523,19 @@ export class GameView {
     }
     return true;
   }
+  // Was gerade verhindert, dass die Anzeige ruht (Fehlersuche)
+  idleBlockers() {
+    const out = [];
+    if (this.timers.length) out.push('timers ' + this.timers.length);
+    if (this.loads.length) out.push('loads ' + this.loads.length);
+    if (this.flights.length) out.push('flights ' + this.flights.length);
+    if (this.forklifts.length) out.push('forklifts ' + this.forklifts.length);
+    if (this.cranes.length) out.push('cranes ' + this.cranes.length);
+    this.tvs.forEach((tv, i) => {
+      if (['drive', 'leave', 'crane', 'spawn', 'rotate'].includes(tv.state) || tv.pendingDepart) out.push(`tv${i} ${tv.state}${tv.pendingDepart ? ' pend' + tv.pending : ''}`);
+    });
+    return out;
+  }
   whenIdle(fn) {
     if (this.isIdle()) fn();
     else this.idleCbs.push(fn);
@@ -572,6 +585,7 @@ export class GameView {
         case 'won':
         case 'lost':
           this.endEv = ev;
+          this.endEvAt = now;
           break;
         default: break;
       }
@@ -1168,6 +1182,14 @@ export class GameView {
       const cbs = this.idleCbs;
       this.idleCbs = [];
       for (const fn of cbs) fn();
+    }
+    // Notbremse (ab v1.1.4): Steht das Spielende fest, wird es spätestens nach 6 s gemeldet,
+    // auch wenn eine Animation hängt. Was blockiert hat, wird für die Fehlersuche gemerkt.
+    if (this.endEv && !this.quiet && now - (this.endEvAt || now) > 6000) {
+      const ev = this.endEv;
+      this.endEv = null;
+      try { localStorage.setItem('palletrush.stuck', JSON.stringify({ at: new Date().toISOString(), type: ev.type, why: this.idleBlockers() })); } catch { /* egal */ }
+      if (ev.type === 'won') this.hooks.onWon?.(); else this.hooks.onLost?.(ev.reason, ev.id);
     }
     this.draw(now);
   }

@@ -915,3 +915,9 @@ umschaltbar.
   Menü (nie im Level, Duell oder Dialog), höchstens einmal pro Version und Sitzung.
 - Vorbereitet für einen späteren Store-Release (PWA-Manifest; später z. B.
   mit Capacitor verpackbar).
+- Sieg-Absicherung (ab v1.1.4): Meldung von Sieg/Niederlage kommt sonst erst, wenn alle
+  Animationen ruhen. Hängt eine Animation (z. B. ein Gabelstapler-Einsatz), meldet die
+  Ansicht das Ende nach 6 s trotzdem und schreibt die blockierenden Animationen nach
+  `localStorage['palletrush.stuck']` (Diagnose). Zusätzlich prüft `main.js` jede Sekunde:
+  Steht das Spiel auf „gewonnen“ ohne Siegfenster, erscheint es nach spätestens 12 s.
+  Der Sieg wird nur einmal verbucht (`wonHandled`).
