@@ -3366,17 +3366,17 @@ export function drawTrafficLight(ctx, x, y, cell = 30, green = false, flash = 0)
   ctx.save();
   // Bodenfeld in Ampelfarbe
   ctx.fillStyle = green ? 'rgba(40,200,90,0.3)' : 'rgba(255,40,50,0.35)';
-  rr(ctx, x - S * 0.47, y - S * 0.47, S * 0.94, S * 0.94, S * 0.14); ctx.fill();
+  ctx.beginPath(); rr(ctx, x - S * 0.47, y - S * 0.47, S * 0.94, S * 0.94, S * 0.14); ctx.fill();
   ctx.lineWidth = Math.max(1.5, S * 0.07);
   ctx.strokeStyle = green ? '#22c25a' : '#ff2d3d';
   ctx.setLineDash([S * 0.14, S * 0.09]);
-  rr(ctx, x - S * 0.43, y - S * 0.43, S * 0.86, S * 0.86, S * 0.12); ctx.stroke();
+  ctx.beginPath(); rr(ctx, x - S * 0.43, y - S * 0.43, S * 0.86, S * 0.86, S * 0.12); ctx.stroke();
   ctx.setLineDash([]);
   // Ampelkopf, mittig im Feld
   softShadow(ctx, x + S * 0.06, y + S * 0.36, S * 0.22, S * 0.08, 0.35);
   const hw = S * 0.46, hh = S * 0.82, hx = x - hw / 2, hy = y - hh / 2 - S * 0.04;
   ctx.fillStyle = '#1d2129';
-  rr(ctx, hx, hy, hw, hh, S * 0.12); ctx.fill();
+  ctx.beginPath(); rr(ctx, hx, hy, hw, hh, S * 0.12); ctx.fill();
   ctx.lineWidth = Math.max(1.2, S * 0.05);
   ctx.strokeStyle = '#ffd21a';
   ctx.stroke();
