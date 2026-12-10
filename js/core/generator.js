@@ -25,6 +25,8 @@
 //   lights                     Anzahl Ampeln (schalten mit jedem Zug um)
 //   convoy                     Anzahl Konvois (zwei LKWs fahren nur gemeinsam)
 //   cool                       Anzahl Kühl-LKWs (müssen kurz nach dem Andocken voll sein)
+//   chameleon, pause, tanker   Anzahl Chamäleon-, Pausen-LKWs und Tankwagen (ab v1.0.0)
+//   sweeper, zone              Anzahl Kehrmaschinen und Baustellen (ab v1.0.0)
 //   timer                      Sekunden pro Zug der Lösung für ein Zeitlimit (+ timerBase)
 //   human                      höchste Gewinnquote eines simulierten, 2 Züge
 //                              vorausdenkenden Spielers (ab v0.5.4; niedrig = schwer)
@@ -33,7 +35,7 @@
 //   minCell                    Mindest-Feldgröße im Hochformat (px), damit die LKWs
 //                              groß genug zum Antippen bleiben
 
-import { DIRS, SIZES, LOT, GONE, WAIT } from './constants.js';
+import { DIRS, SIZES, LOT, GONE, WAIT, colorOf, parseSupply } from './constants.js';
 import { makeRng } from './rng.js';
 import { Game, validateLevel } from './model.js';
 import { playoutRate, trapStats, humanRate } from './solver.js';
@@ -534,6 +536,475 @@ function addCool(level, path, rng, count) {
   for (const id of cand.slice(0, count)) level.trucks[id].f = need[id] + rng.int(2);
 }
 
+// ---------- Mechaniken ab v1.0.0 (Level 1001–2000) ----------
+// Alle werden nachträglich anhand der Referenzlösung gesetzt und danach mit der
+// echten Spiellogik nachgespielt – so bleibt jedes Level garantiert lösbar.
+
+// Zug-Nummer (Züge davor), zu der jeder LKW laut Lösung losfährt
+function tapIndex(level, path) {
+  const idx = {};
+  path.forEach((id, i) => {
+    idx[id] = i;
+    const v = level.trucks[id]?.v;
+    if (v !== undefined) idx[v] = i;
+  });
+  return idx;
+}
+const simple = (t) => !!t && t.v === undefined && t.s !== 'T' && t.s !== 'X' && !t.r && !t.f && t.m === undefined && !t.w && !t.u && !t.h;
+
+// Chamäleon: zweite Farbe aus den Farben des Levels; der Takt passt zur Lösung
+function addChameleon(level, path, rng, count) {
+  const idx = tapIndex(level, path);
+  const cols = [...new Set(level.trucks.map((t) => t.c).filter((c) => c < 8))];
+  if (cols.length < 2) return;
+  const cand = level.trucks.map((t, id) => id).filter((id) => simple(level.trucks[id]) && idx[id] >= 1 && level.trucks[id].k === undefined);
+  rng.shuffle(cand);
+  for (const id of cand.slice(0, count)) {
+    const t = level.trucks[id];
+    const other = cols.filter((c) => c !== t.c);
+    t.m = other[rng.int(other.length)];
+    t.mp = idx[id] & 1;
+  }
+}
+
+// Pause: der LKW darf erst kurz vor seinem Zug in der Lösung losfahren
+function addPause(level, path, rng, count) {
+  const idx = tapIndex(level, path);
+  const cand = level.trucks.map((t, id) => id).filter((id) => simple(level.trucks[id]) && idx[id] >= 3);
+  rng.shuffle(cand);
+  for (const id of cand.slice(0, count)) level.trucks[id].w = Math.max(2, idx[id] - rng.int(3));
+}
+
+// Tankwagen: ein kleiner LKW wird zum Tankwagen. Seine Paletten fallen weg, er pumpt
+// so viele Züge, wie er in der Lösung an der Rampe stand.
+function addTanker(level, path, rng, count) {
+  for (let n = 0; n < count; n++) {
+    const g = new Game(level);
+    const dock = {}, need = {}, blocks = {};
+    for (const id of path) {
+      const r = g.tap(id);
+      if (!r.ok) return;
+      for (const e of r.events) {
+        if (e.type === 'exit') dock[e.id] = g.moves;
+        if (e.type === 'load') (blocks[e.id] = blocks[e.id] || new Set()).add(Math.floor(e.q / 4));
+        if (e.type === 'depart' && dock[e.id] !== undefined) need[e.id] = g.moves - dock[e.id];
+      }
+    }
+    const cand = Object.keys(need).map(Number).filter((id) => id < level.trucks.length && simple(level.trucks[id])
+      && (level.trucks[id].s === 'S' || level.trucks[id].s === 'M') && need[id] >= 1 && need[id] <= 5 && level.trucks[id].k === undefined);
+    rng.shuffle(cand);
+    let ok = false;
+    for (const id of cand.slice(0, 6)) {
+      const t = level.trucks[id];
+      const old = { supply: level.supply, c: t.c };
+      const del = blocks[id] || new Set();
+      let sup = '';
+      for (let b = 0; b * 4 < level.supply.length; b++) if (!del.has(b)) sup += level.supply.slice(b * 4, b * 4 + 4);
+      level.supply = sup;
+      t.c = 9; t.u = need[id];
+      if (replaySolution(level, path)) { ok = true; break; }
+      level.supply = old.supply; t.c = old.c; delete t.u;
+    }
+    if (!ok) return;
+  }
+}
+
+// Welche Hof-LKWs fahren über welches freie Feld? (Feld-Index → Liste von LKW-Nummern)
+function crossings(level) {
+  const g0 = new Game(level);
+  const free = [];
+  const bad = new Set();
+  // Drehscheiben-Kreise und Torausfahrten bleiben frei
+  for (const t of g0.trucks) {
+    if (t.tt) {
+      const [dx, dy] = DIRS[t.dir];
+      const px = t.x - dx * (t.len - 1), py = t.y - dy * (t.len - 1);
+      for (let ex = -t.len; ex <= t.len; ex++) for (let ey = -t.len; ey <= t.len; ey++) bad.add((py + ey) * level.w + px + ex);
+    }
+  }
+  for (const gt of g0.gates) {
+    const [dx, dy] = DIRS[gt.d];
+    for (let i = -2; i <= 6; i++) bad.add((gt.y + dy * i) * level.w + gt.x + dx * i);
+  }
+  for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
+    if (g0.grid[y * level.w + x] === -1 && !bad.has(y * level.w + x) && !g0.res.has(y * level.w + x)) free.push([x, y]);
+  }
+  if (!free.length) return { free, hits: new Map() };
+  const probe = { ...level, zones: [...(level.zones || []), ...free.map((c) => ({ cells: [c], n: 9999 }))] };
+  const g = new Game(probe);
+  const z0 = (level.zones || []).length;
+  const hits = new Map();
+  g.blk.forEach((list, id) => {
+    const lists = Array.isArray(list) ? [list] : Object.values(list);
+    for (const L of lists) for (const e of L) {
+      if (e.z < z0) continue;
+      const [x, y] = free[e.z - z0];
+      const k = y * level.w + x;
+      if (!hits.has(k)) hits.set(k, new Set());
+      hits.get(k).add(id);
+    }
+  });
+  return { free, hits };
+}
+
+// Baustelle: 1–2 Felder, über die mehrere LKWs fahren müssen; gesperrt ab dem Zug
+// nach dem letzten dieser LKWs (laut Lösung), manchmal einen Zug später.
+function addZone(level, path, rng, count) {
+  const idx = tapIndex(level, path);
+  for (let n = 0; n < count; n++) {
+    const { hits } = crossings(level);
+    const total = path.length;
+    const cand = [];
+    for (const [k, ids] of hits) {
+      if (ids.size < 2) continue;
+      let last = 0;
+      for (const id of ids) last = Math.max(last, idx[id] ?? total);
+      if (last >= total * 0.75 || last < 2) continue;
+      cand.push({ k, last, ids: ids.size });
+    }
+    rng.shuffle(cand);
+    cand.sort((a, b) => b.ids - a.ids);
+    let ok = false;
+    for (const c of cand.slice(0, 8)) {
+      const x = c.k % level.w, y = Math.floor(c.k / level.w);
+      const cells = [[x, y]];
+      // Nachbarfeld dazu, wenn es auch frei ist und ähnlich früh gebraucht wird
+      for (const [dx, dy] of rng.shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]])) {
+        const k2 = (y + dy) * level.w + x + dx;
+        if (x + dx < 0 || x + dx >= level.w || !hits.has(k2)) continue;
+        cells.push([x + dx, y + dy]);
+        break;
+      }
+      let last = c.last;
+      for (const [cx, cy] of cells) for (const id of hits.get(cy * level.w + cx)) last = Math.max(last, idx[id] ?? total);
+      const zone = { cells, n: last + 1 + (rng.next() < 0.35 ? 1 : 0) };
+      level.zones = [...(level.zones || []), zone];
+      if (!validateLevel(level).length && replaySolution(level, path)) { ok = true; break; }
+      level.zones.pop();
+      if (!level.zones.length) delete level.zones;
+    }
+    if (!ok) return;
+  }
+}
+
+// Kehrmaschine: gerader Weg aus 2–3 freien Feldern, über den möglichst viele LKWs fahren
+function addSweeper(level, path, rng, count) {
+  for (let n = 0; n < count; n++) {
+    const { hits } = crossings(level);
+    const cand = [];
+    for (const [k] of hits) {
+      const x = k % level.w, y = Math.floor(k / level.w);
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        for (const len of [3, 2]) {
+          const cells = [];
+          const seen = new Set();
+          let score = 0, twice = false;
+          for (let i = 0; i < len; i++) {
+            const cx = x + dx * i, cy = y + dy * i;
+            const kk = cy * level.w + cx;
+            if (cx >= level.w || !hits.has(kk)) break;
+            cells.push([cx, cy]);
+            for (const id of hits.get(kk)) { if (seen.has(id)) twice = true; seen.add(id); }
+            score += hits.get(kk).size;
+          }
+          // Kein LKW darf über zwei Felder des Weges fahren müssen (sonst wäre er immer versperrt)
+          if (cells.length === len && !twice) cand.push({ cells, score: Math.min(score, 4) + rng.next() * 2 });
+        }
+      }
+    }
+    cand.sort((a, b) => b.score - a.score);
+    let ok = false;
+    for (const c of cand.slice(0, 30)) {
+      const per = 2 * (c.cells.length - 1);
+      const ps = rng.shuffle([...Array(per).keys()]);
+      for (const p of ps) {
+        const sw = { path: rng.next() < 0.5 ? c.cells : c.cells.slice().reverse(), p };
+        level.sweepers = [...(level.sweepers || []), sw];
+        if (!validateLevel(level).length && replaySolution(level, path)) { ok = true; break; }
+        level.sweepers.pop();
+        if (!level.sweepers.length) delete level.sweepers;
+      }
+      if (ok) break;
+    }
+    if (!ok) return;
+  }
+}
+
+// ---------- Mechaniken ab v1.1.0 (je eine neue alle 100 Level ab 1001) ----------
+
+// Referenzlösung nachspielen und mitschreiben, was wann passiert
+function trace(level, path) {
+  const g = new Game(level);
+  const out = { taps: [], dock: {}, ramp: {}, firstLoad: {}, depart: {}, arr: {}, load: {}, full: [] };
+  const seeSlots = () => {
+    g._fillSlots();
+    for (const k of ['L', 'R', 'C']) { const b = g.slot[k]; if (b >= 0 && out.arr[b] === undefined) out.arr[b] = g.moves; }
+  };
+  seeSlots();
+  for (const id of path) {
+    const docked = new Set();
+    for (const rid of g.ramps) if (rid >= 0) for (const cp of g.trucks[rid].comps) docked.add(cp.color);
+    out.taps.push({ id, moves: g.moves, docked, departed: g.departed, occ: g.ramps.filter((r) => r !== -1).length });
+    const r = g.tap(id);
+    if (!r.ok) return null;
+    for (const e of r.events) {
+      if (e.type === 'exit') { out.dock[e.id] = g.moves; out.ramp[e.id] = e.ramp; }
+      if (e.type === 'load') {
+        if (out.firstLoad[e.id] === undefined) out.firstLoad[e.id] = g.moves;
+        const b = Math.floor(e.q / 4);
+        if (out.load[b] === undefined) out.load[b] = g.moves;
+      }
+      if (e.type === 'depart') out.depart[e.id] = g.moves;
+    }
+    seeSlots();
+  }
+  return g.status === 'won' ? out : null;
+}
+// Index des Zuges, mit dem LKW id laut Lösung losfährt (letzter Tipp auf ihn)
+const exitIdx = (path, id) => path.lastIndexOf(id);
+const plain = (t) => simple(t) && t.k === undefined && !t.tt && !t.g && !t.i && !t.pv && t.bt === undefined && !t.o && t.pc === undefined;
+
+// Kaltstart: Vorglühen kurz vor der Abfahrt einfügen (ändert die Lösung)
+function addCold(level, path, rng, count) {
+  const nBase = level.trucks.length;
+  const cand = level.trucks.map((t, id) => id).filter((id) => plain(level.trucks[id]) && exitIdx(path, id) >= 0 && level.trucks.every((u) => u.bt !== id));
+  rng.shuffle(cand);
+  let done = 0;
+  for (const id of cand) {
+    if (done >= count) break;
+    const i = exitIdx(path, id);
+    const t = level.trucks[id];
+    t.g = 1;
+    let ok = false;
+    const js = [];
+    for (let j = i; j >= Math.max(0, i - 4); j--) js.push(j);
+    for (const j of rng.next() < 0.5 ? js : js.slice(1).concat(js[0])) {
+      const np = path.slice(0, j).concat([id], path.slice(j));
+      if (replaySolution(level, np)) { path.splice(0, path.length, ...np); ok = true; break; }
+    }
+    if (ok) done++; else delete t.g;
+    if (id >= nBase) break;
+  }
+}
+
+// Rolltor: freies Feld, über das LKWs fahren; Farbe = eine Farbe, die bei jeder dieser
+// Abfahrten (laut Lösung) an einer Rampe stand
+function addDoor(level, path, rng, count) {
+  for (let n = 0; n < count; n++) {
+    const tr = trace(level, path);
+    if (!tr) return;
+    const { hits } = crossings(level);
+    const cand = [];
+    for (const [k, ids] of hits) {
+      let allow = null;
+      for (const id of ids) {
+        const i = exitIdx(path, id);
+        if (i < 0) { allow = new Set(); break; }
+        const d = tr.taps[i].docked;
+        allow = allow ? new Set([...allow].filter((c) => d.has(c))) : new Set([...d]);
+      }
+      const cols = [...(allow || [])].filter((c) => c < 8);
+      if (cols.length) cand.push({ k, cols, score: ids.size + rng.next() });
+    }
+    cand.sort((a, b) => b.score - a.score);
+    let ok = false;
+    for (const c of cand.slice(0, 10)) {
+      const d = { x: c.k % level.w, y: Math.floor(c.k / level.w), c: c.cols[rng.int(c.cols.length)] };
+      level.doors = [...(level.doors || []), d];
+      if (!validateLevel(level).length && replaySolution(level, path)) { ok = true; break; }
+      level.doors.pop();
+      if (!level.doors.length) delete level.doors;
+    }
+    if (!ok) return;
+  }
+}
+
+// Zollkontrolle: so viele Züge, wie der LKW laut Lösung bis zur ersten Palette warten musste
+function addCustoms(level, path, rng, count) {
+  const tr = trace(level, path);
+  if (!tr) return;
+  const cand = Object.keys(tr.dock).map(Number).filter((id) => id < level.trucks.length && plain(level.trucks[id]) && level.trucks[id].s !== 'S');
+  const gap = (id) => (tr.firstLoad[id] ?? tr.dock[id]) - tr.dock[id];
+  rng.shuffle(cand);
+  cand.sort((a, b) => gap(b) - gap(a));
+  let done = 0;
+  for (const id of cand.slice(0, 10)) {
+    if (done >= count) break;
+    const t = level.trucks[id];
+    t.i = Math.max(1, Math.min(4, gap(id)));
+    if (replaySolution(level, path)) done++; else delete t.i;
+  }
+}
+
+// Wartungsrampe: die letzte Rampe öffnet erst, wenn sie laut Lösung gebraucht wird
+function addMaint(level, path, rng) {
+  const tr = trace(level, path);
+  if (!tr) return;
+  const R = level.ramps;
+  let n = 0;
+  const firstFull = tr.taps.find((x) => x.occ >= R - 1);
+  n = firstFull ? firstFull.departed : Math.max(1, Math.floor(tr.taps.length / 3));
+  for (let m = Math.max(n, 1); m >= 1; m--) {
+    level.maint = [{ r: R - 1, n: m }];
+    if (replaySolution(level, path)) return;
+  }
+  delete level.maint;
+}
+
+// Pendel-LKW: Startrichtung so, dass er im Zug seiner Abfahrt (laut Lösung) richtig herum steht
+const OPPD = { U: 'D', D: 'U', L: 'R', R: 'L' };
+function addFlip(level, path, rng, count) {
+  const tr = trace(level, path);
+  if (!tr) return;
+  const cand = level.trucks.map((t, id) => id).filter((id) => plain(level.trucks[id]) && level.trucks[id].a === undefined && exitIdx(path, id) >= 0);
+  rng.shuffle(cand);
+  let done = 0;
+  for (const id of cand.slice(0, 12)) {
+    if (done >= count) break;
+    const t = level.trucks[id];
+    const m = tr.taps[exitIdx(path, id)].moves;
+    const old = { x: t.x, y: t.y, d: t.d };
+    if (m & 1) {
+      const [dx, dy] = DIRS[t.d];
+      const len = { S: 2, M: 3, L: 4, T: 5, X: 4 }[t.s];
+      t.x -= dx * (len - 1); t.y -= dy * (len - 1); t.d = OPPD[t.d];
+    }
+    t.pv = 1;
+    if (!validateLevel(level).length && replaySolution(level, path)) done++;
+    else { Object.assign(t, old); delete t.pv; }
+  }
+}
+
+// Lackiererei: ein LKW fährt laut Lösung über ein freies Feld; er steht anfangs in einer
+// anderen Farbe da und wird dort in die Farbe seiner Paletten umlackiert
+function addPaint(level, path, rng, count) {
+  const cols = [...new Set(level.trucks.map((t) => t.c).filter((c) => c < 8))];
+  if (cols.length < 2) return;
+  for (let n = 0; n < count; n++) {
+    const { hits } = crossings(level);
+    const cand = [];
+    for (const [k, ids] of hits) {
+      for (const id of ids) {
+        const t = level.trucks[id];
+        if (!t || !plain(t) || t.m !== undefined) continue;
+        if ([...ids].every((o) => o === id || (level.trucks[o] && level.trucks[o].c === t.c && level.trucks[o].s !== 'T'))) cand.push({ k, id });
+      }
+    }
+    rng.shuffle(cand);
+    let ok = false;
+    for (const c of cand.slice(0, 10)) {
+      const t = level.trucks[c.id];
+      const real = t.c;
+      const other = cols.filter((x) => x !== real);
+      t.pc = other[rng.int(other.length)];
+      level.paints = [...(level.paints || []), { x: c.k % level.w, y: Math.floor(c.k / level.w), c: real }];
+      if (!validateLevel(level).length && replaySolution(level, path)) { ok = true; break; }
+      level.paints.pop();
+      if (!level.paints.length) delete level.paints;
+      delete t.pc;
+    }
+    if (!ok) return;
+  }
+}
+
+// Farbrampe: eine Rampe nur für eine Farbe, die dort laut Lösung oft stand
+function addRampColor(level, path, rng, count) {
+  const tr = trace(level, path);
+  if (!tr) return;
+  const cnt = {};
+  for (const id in tr.ramp) {
+    const t = level.trucks[id] || null;
+    const c = t ? t.c : null;
+    if (c === null || c >= 8) continue;
+    const key = tr.ramp[id] + ':' + c;
+    cnt[key] = (cnt[key] || 0) + 1;
+  }
+  const cand = Object.entries(cnt).sort((a, b) => b[1] - a[1] || rng.next() - 0.5).map(([k]) => k.split(':').map(Number));
+  let done = 0;
+  const used = new Set();
+  for (const [r, c] of cand.slice(0, 10)) {
+    if (done >= count || used.has(r)) continue;
+    level.rampCol = [...(level.rampCol || []), { r, c }];
+    if (replaySolution(level, path)) { done++; used.add(r); continue; }
+    level.rampCol.pop();
+    if (!level.rampCol.length) delete level.rampCol;
+  }
+}
+
+// Panne: ein kleiner LKW fährt nicht; ein anderer LKW schleppt ihn bei seiner Abfahrt mit.
+// Seine Paletten fallen weg, sein Zug verschwindet aus der Lösung.
+function addTow(level, path, rng, count) {
+  for (let n = 0; n < count; n++) {
+    const tr = trace(level, path);
+    if (!tr) return;
+    const blocks = {};
+    {
+      const g = new Game(level);
+      for (const id of path) {
+        const r = g.tap(id);
+        for (const e of r.events || []) if (e.type === 'load') (blocks[e.id] = blocks[e.id] || new Set()).add(Math.floor(e.q / 4));
+      }
+    }
+    const nBase = level.trucks.length;
+    const cand = level.trucks.map((t, id) => id).filter((id) => plain(level.trucks[id]) && (level.trucks[id].s === 'S' || level.trucks[id].s === 'M')
+      && path.indexOf(id) >= 0 && path.indexOf(id) === exitIdx(path, id) && level.trucks.every((u) => u.k !== id && u.bt !== id));
+    rng.shuffle(cand);
+    let ok = false;
+    for (const b of cand.slice(0, 5)) {
+      const ib = exitIdx(path, b);
+      const tows = path.map((id, i) => ({ id, i })).filter((q) => q.id !== b && q.id < nBase && q.i === exitIdx(path, q.id)
+        && level.trucks[q.id].bt === undefined && level.trucks.every((u) => u.bt !== q.id))
+        .sort((x, y) => Math.abs(x.i - ib) - Math.abs(y.i - ib) || (x.i > ib) - (y.i > ib)).slice(0, 4);
+      const tb = level.trucks[b];
+      const old = { supply: level.supply, c: tb.c };
+      const del = blocks[b] || new Set();
+      let sup = '';
+      for (let k = 0; k * 4 < level.supply.length; k++) if (!del.has(k)) sup += level.supply.slice(k * 4, k * 4 + 4);
+      for (const tw of tows) {
+        level.supply = sup;
+        tb.c = 10; tb.bt = tw.id;
+        const np = path.filter((id, i) => i !== ib);
+        if (!validateLevel(level).length && replaySolution(level, np)) { path.splice(0, path.length, ...np); ok = true; break; }
+        level.supply = old.supply; tb.c = old.c; delete tb.bt;
+      }
+      if (ok) break;
+    }
+    if (!ok) return;
+  }
+}
+
+// Überbreite: ein großer LKW belegt an der Rampe zwei Plätze
+function addWide(level, path, rng, count) {
+  const cand = level.trucks.map((t, id) => id).filter((id) => plain(level.trucks[id]) && level.trucks[id].s !== 'S' && exitIdx(path, id) >= 0);
+  rng.shuffle(cand);
+  cand.sort((a, b) => (level.trucks[b].s === 'L') - (level.trucks[a].s === 'L'));
+  let done = 0;
+  for (const id of cand.slice(0, 10)) {
+    if (done >= count) break;
+    level.trucks[id].o = 1;
+    if (replaySolution(level, path)) done++; else delete level.trucks[id].o;
+  }
+}
+
+// Frischware: ein Block, der laut Lösung bald nach seiner Ankunft verladen wird
+function addFresh(level, path, rng, count) {
+  const tr = trace(level, path);
+  if (!tr) return;
+  const cand = Object.keys(tr.load).map(Number).filter((b) => tr.arr[b] !== undefined && tr.load[b] - tr.arr[b] >= 1 && tr.load[b] - tr.arr[b] <= 4
+    && colorOf(parseSupply(level.supply.slice(b * 4, b * 4 + 1))[0]) < 8);
+  rng.shuffle(cand);
+  cand.sort((a, b) => (tr.load[b] - tr.arr[b]) - (tr.load[a] - tr.arr[a]));
+  let done = 0;
+  for (const b of cand.slice(0, 10)) {
+    if (done >= count) break;
+    const k = tr.load[b] - tr.arr[b] + (rng.next() < 0.3 ? 1 : 0);
+    level.fresh = [...(level.fresh || []), { b, k }];
+    if (replaySolution(level, path)) { done++; continue; }
+    level.fresh.pop();
+    if (!level.fresh.length) delete level.fresh;
+  }
+}
+
 // Enthält das Level die geforderte Mechanik wirklich?
 export function hasMechanic(lv, m) {
   const T = lv.trucks;
@@ -550,6 +1021,21 @@ export function hasMechanic(lv, m) {
     case 'light': return !!lv.lights?.length;
     case 'convoy': return T.some((t) => t.v !== undefined);
     case 'cool': return T.some((t) => t.f);
+    case 'chameleon': return T.some((t) => t.m !== undefined);
+    case 'pause': return T.some((t) => t.w);
+    case 'tanker': return T.some((t) => t.u);
+    case 'sweeper': return !!lv.sweepers?.length;
+    case 'zone': return !!lv.zones?.length;
+    case 'cold': return T.some((t) => t.g);
+    case 'door': return !!lv.doors?.length;
+    case 'customs': return T.some((t) => t.i);
+    case 'maint': return !!lv.maint?.length;
+    case 'flip': return T.some((t) => t.pv);
+    case 'paint': return !!lv.paints?.length;
+    case 'rampcolor': return !!lv.rampCol?.length;
+    case 'tow': return T.some((t) => t.bt !== undefined);
+    case 'wide': return T.some((t) => t.o);
+    case 'fresh': return !!lv.fresh?.length;
     default: return true;
   }
 }
@@ -565,8 +1051,16 @@ export function lotCell(lv) {
   for (const gt of g.gates) { const [dx, dy] = DIRS[gt.d]; add(gt.x, gt.y); add(gt.x - dx * 1.6, gt.y - dy * 1.6); }
   for (const b of g.barriers) for (const [x, y] of b.cells) add(x, y);
   for (const l of g.lights) add(l.x, l.y);
+  for (const w of g.sweepers) for (const [x, y] of w.path) add(x, y);
+  for (const z of g.zones) for (const [x, y] of z.cells) add(x, y);
+  for (const d of g.doors) add(d.x, d.y);
+  for (const d of g.paints) add(d.x, d.y);
   return Math.min(30, LOT_PX.w / (x1 - x0), LOT_PX.h / (y1 - y0));
 }
+
+// Mechaniken, die erst nach der Referenz-Partie gesetzt werden
+const POST = new Set(['rush', 'cool', 'tanker', 'zone', 'sweeper', 'chameleon', 'pause',
+  'cold', 'door', 'customs', 'maint', 'flip', 'paint', 'rampcolor', 'tow', 'wide', 'fresh']);
 
 /** Sucht einen Seed, der alle Prüfungen besteht. */
 export function findLevel(p, startSeed, { maxTries = 300 } = {}) {
@@ -592,10 +1086,26 @@ export function findLevel(p, startSeed, { maxTries = 300 } = {}) {
     if (p.minTrucks && lv.trucks.length < p.minTrucks - Math.floor(smallFails / 40)) { smallFails++; continue; }
     if (p.minCell && lotCell(lv) < p.minCell) { cellFails++; continue; }
     // require: eine Mechanik oder Liste (ab v0.6.0); Eilaufträge kommen erst danach dazu
-    if (p.require && [].concat(p.require).some((m) => m !== 'rush' && m !== 'cool' && !hasMechanic(lv, m))) continue;
+    if (p.require && [].concat(p.require).some((m) => !POST.has(m) && !hasMechanic(lv, m))) continue;
     if (p.rush) addRush(lv, lv.sol, makeRng(seed * 31), p.rush);
     if (p.cool) addCool(lv, lv.sol, makeRng(seed * 37), p.cool);
-    if (p.require && [].concat(p.require).includes('cool') && !hasMechanic(lv, 'cool')) continue;
+    if (p.tanker) addTanker(lv, lv.sol, makeRng(seed * 41), p.tanker);
+    if (p.zone) addZone(lv, lv.sol, makeRng(seed * 43), p.zone);
+    if (p.sweeper) addSweeper(lv, lv.sol, makeRng(seed * 47), p.sweeper);
+    if (p.chameleon) addChameleon(lv, lv.sol, makeRng(seed * 53), p.chameleon);
+    if (p.pause) addPause(lv, lv.sol, makeRng(seed * 59), p.pause);
+    if (p.tow) addTow(lv, lv.sol, makeRng(seed * 61), p.tow);
+    if (p.paint) addPaint(lv, lv.sol, makeRng(seed * 67), p.paint);
+    if (p.door) addDoor(lv, lv.sol, makeRng(seed * 71), p.door);
+    if (p.flip) addFlip(lv, lv.sol, makeRng(seed * 73), p.flip);
+    if (p.wide) addWide(lv, lv.sol, makeRng(seed * 79), p.wide);
+    if (p.rampcolor) addRampColor(lv, lv.sol, makeRng(seed * 83), p.rampcolor);
+    if (p.maint) addMaint(lv, lv.sol, makeRng(seed * 89));
+    if (p.customs) addCustoms(lv, lv.sol, makeRng(seed * 97), p.customs);
+    if (p.fresh) addFresh(lv, lv.sol, makeRng(seed * 101), p.fresh);
+    if (p.cold) addCold(lv, lv.sol, makeRng(seed * 103), p.cold);
+    if (p.require && [].concat(p.require).some((m) => POST.has(m) && m !== 'rush' && !hasMechanic(lv, m))) continue;
+    if (validateLevel(lv).length) continue;
     if (!replaySolution(lv)) continue;
     const rate = playoutRate(lv, p.playouts || 60, seed, p.smart ?? 0.85);
     const res = { level: lv, seed, stats: { rate: +rate.toFixed(2), moves: lv.sol.length } };
@@ -630,3 +1140,7 @@ export function findLevel(p, startSeed, { maxTries = 300 } = {}) {
   if (p.traps != null) return best && best.stats.traps >= p.traps - 1 && (p.human == null || (best.stats.human <= p.human + 0.2 && best.stats.human >= (p.humanLo ?? 0) - 0.15)) ? best : null;
   return best && best.dist < 0.2 ? best : null;
 }
+
+// Für Tests in tools/levelgen.html
+export const _post = { addChameleon, addPause, addTanker, addZone, addSweeper, crossings,
+  addCold, addDoor, addCustoms, addMaint, addFlip, addPaint, addRampColor, addTow, addWide, addFresh, trace };

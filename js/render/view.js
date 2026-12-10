@@ -176,6 +176,8 @@ export class GameView {
   }
 
   resetState() {
+    this._swM = undefined; this._zc = [];
+    this.doorK = []; this.maintAnim = {};
     this.tvs = [];
     this.loads = []; // wartende Lade-Ereignisse (in Reihenfolge)
     this.flights = []; // fliegende Paletten
@@ -329,6 +331,9 @@ export class GameView {
       for (const gt of g.gates) { const [dx, dy] = DIRS[gt.d]; cells.push([gt.x, gt.y], [gt.x - dx, gt.y - dy], [gt.x - dx * 1.6, gt.y - dy * 1.6]); }
       for (const b of g.barriers) for (const c of b.cells) cells.push(c);
       for (const l of g.lights || []) cells.push([l.x, l.y]);
+      for (const w of g.sweepers || []) for (const c of w.path) cells.push(c);
+      for (const z of g.zones || []) for (const c of z.cells) cells.push(c);
+      for (const d of [...(g.doors || []), ...(g.paints || [])]) cells.push([d.x, d.y]);
       const ext = (Math.abs(ca) + Math.abs(sa)) / 2;
       // Begrenzung aller Felder (gedreht), dann mittig in den Hof setzen
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -542,6 +547,22 @@ export class GameView {
         case 'depart': this.tvs[ev.id].pendingDepart = ev; break;
         case 'spawn': this.evSpawn(ev, now); break;
         case 'rotate': this.evRotate(ev, now); break;
+        // ab v1.1.0
+        case 'warm': {
+          const tv = this.tvs[ev.id];
+          tv.squash = now; tv.warmAt = now;
+          this.fx.push({ type: 'puff', x: tv.x, y: tv.y, t0: now, s: 8 });
+          if (!quiet) sfx.start();
+          break;
+        }
+        case 'flip': { const tv = this.tvs[ev.id]; if (tv.state === 'lot') { this.placeLot(tv); tv.squash = now; } this.lotDirty = true; break; }
+        case 'tow': {
+          const tv = this.tvs[ev.id];
+          tv.towAt = now; tv.state = 'towed';
+          this.lotDirty = true;
+          break;
+        }
+        case 'maintOpen': this.maintAnim[ev.ramp] = now; if (!quiet) sfx.full(); break;
         case 'barrier': this.barrierAnim[ev.index] = now; if (!quiet) sfx.full(); this.lotDirty = true; break;
         case 'addRamp': this.layout(); this.bayOcc.push(null); this.after(0, () => this.hooks.onRampsChanged?.()); break;
         case 'shuffle': this.popAt = now; break;
@@ -571,7 +592,18 @@ export class GameView {
     const tv = this.tvs[ev.id];
     tv.hidden = false;
     tv.ramp = ev.ramp;
-    tv.bay = this.chooseBay(tv);
+    // Rampen mit eigener Regel (Wartung, Farbrampe, Überbreite): sichtbare Bucht = Rampe der Logik
+    const g = this.game || this.demo;
+    const fixed = g && (g.level.maint || g.hasRC || g.trucks.some((x) => x.wide));
+    tv.bay = fixed && ev.ramp < this.L.bays.length ? ev.ramp : this.chooseBay(tv);
+    tv.bay2 = ev.ramp2 >= 0 ? ev.ramp2 : -1;
+    if (ev.paint >= 0 && g?.paints?.[ev.paintAt]) {
+      tv.pcFrom = ev.from;
+      tv.pcUntil = now + 380;
+      const pt = g.paints[ev.paintAt];
+      const p = this.gridToScreen(pt.x + 0.5, pt.y + 0.5);
+      this.after(360, () => this.burst(p.x, p.y, 10, performance.now(), [COLORS[pt.c].hex, COLORS[pt.c].light]));
+    }
     tv.order = ++this.order;
     this.lotDirty = true;
     if (ev.crane) {
@@ -1157,8 +1189,11 @@ export class GameView {
     this.drawClouds(ctx, now);
     if (!g) return;
     this.drawLotObjects(ctx, now);
+    this.drawZones(ctx, now, g);
+    this.drawDoorsPaints(ctx, now, g);
     this.drawLotTrucks(ctx, now);
     this.drawLights(ctx, now, g);
+    this.drawSweepers(ctx, now, g);
     // Aus der Halle kommende LKWs liegen unter dem Hallendach
     for (const tv of this.tvs) if (tv.state === 'spawn') this.drawTv(ctx, tv, now);
     this.drawGates(ctx);
@@ -1350,6 +1385,13 @@ export class GameView {
       const pop = clamp(1 - (now - tv.squash) / 240, 0, 1);
       const sc = 1 + 0.16 * Math.sin(pop * Math.PI) + (tv.state === 'leave' ? -clamp(tv.s / 30, 0, 1) : 0);
       if (sc <= 0.05) continue;
+      const g0 = this.game || this.demo;
+      // Tankwagen (ab v1.0.0): keine Paletten, Zahl = Züge, die er noch pumpt
+      if (tv.t.pump) {
+        if (tv.state !== 'dock' || tv.t.state !== RAMP || !g0?.pumpLeft) continue;
+        P.drawFuelBadge(ctx, x, y - 2, 11, String(g0.pumpLeft(tv.t)), g0.pumpLeft(tv.t) <= 1);
+        continue;
+      }
       const text = full ? '✓' : `${n}/${cap}`;
       const w = full ? 22 : 36;
       const h = 14;
@@ -1357,6 +1399,9 @@ export class GameView {
       const g = this.game || this.demo;
       // nur solange er laut Spiel noch an der Rampe steht – ist er schon voll, fliegen nur
       // noch Paletten (sonst stand hier „0“, obwohl man weiterspielen durfte)
+      if (tv.t.insp && !full && tv.state === 'dock' && g?.inspLeft && tv.t.state === RAMP && g.inspLeft(tv.t) > 0) {
+        P.drawInspBadge(ctx, x - w / 2 - 13, y - 1, 10, String(g.inspLeft(tv.t)));
+      }
       if (tv.t.cool && !full && tv.state === 'dock' && g?.coolLeft && tv.t.state === RAMP) {
         const left = Math.max(0, g.coolLeft(tv.t));
         const urg = left <= 1;
@@ -1471,7 +1516,8 @@ export class GameView {
       ctx.drawImage(tmp, 0, 0);
       ctx.filter = 'none';
     }
-    this.applyDaytime(ctx, c, theme.time);
+    // Nachtschicht-Level (ab v1.0.0) spielen immer nachts
+    this.applyDaytime(ctx, c, this.game?.level?.type === 'night' ? 'night' : theme.time);
     P.setTheme({ tree: 'leaf' });
     this.sceneCanvas = c;
     this.sceneDirty = false;
@@ -1546,6 +1592,9 @@ export class GameView {
     for (const gt of g.gates) cells.add(gt.x + ',' + gt.y);
     for (const b of g.barriers) for (const [x, y] of b.cells) cells.add(x + ',' + y);
     for (const l of g.lights || []) cells.add(l.x + ',' + l.y);
+    for (const w of g.sweepers || []) for (const [x, y] of w.path) cells.add(x + ',' + y);
+    for (const z of g.zones || []) for (const [x, y] of z.cells) cells.add(x + ',' + y);
+    for (const d of [...(g.doors || []), ...(g.paints || [])]) cells.add(d.x + ',' + d.y);
     if (!cells.size || !L.cl) return;
     // Parkfläche: ruhiges Rechteck um alle belegbaren Felder (keine Level-Silhouette,
     // die nach dem Abfahren als Fleck stehen bliebe), mit aufgemalten Parkfeld-Kreuzen.
@@ -1809,6 +1858,20 @@ export class GameView {
       drawPallet(ctx, p.x, p.y, PALLET, code & 15, { angle: p.a, covered, symbols: this.symbols, scale: sc });
     }
     for (const sl of pads) this.drawSlotPad(ctx, sl, busySlots.has(sl), now, 'stroke');
+    // Frischware (ab v1.1.0): Blatt-Plakette mit den verbleibenden Zügen
+    if (g.fresh) {
+      for (const b of vis) {
+        const k = g.fresh[b];
+        if (k === undefined || g.used[b]) continue;
+        const p = pp.get(b * COLS + 1), q = pp.get(b * COLS + 2);
+        if (!p || !q) continue;
+        const left = g.freshLeft ? g.freshLeft(b) : null;
+        const n = left === null ? k : Math.max(0, left);
+        const urgent = left !== null && left <= 1;
+        const sc = urgent ? 1 + 0.12 * Math.sin(now / 90) : 1;
+        P.drawFreshBadge(ctx, (p.x + q.x) / 2, (p.y + q.y) / 2, 7 * sc, String(n), urgent);
+      }
+    }
   }
 
   // Leuchtende Bodenmarkierung eines Ausgabeplatzes
@@ -1905,6 +1968,21 @@ export class GameView {
       else if (tv.state === 'drive' && tv.phase === 'approach' && this.bayOcc[tv.bay] === tv) st[tv.bay] = Math.max(st[tv.bay], 1);
     }
     const blink = Math.sin(now / 110) > 0;
+    // Ab v1.1.0: Farbrampen, Wartung, zweite Rampe der Überbreite
+    const g = this.game || this.demo;
+    if (g) {
+      const bw = L.slotW - 2, bh = L.bayH - 5, by = L.bayTop + 3 + bh / 2;
+      for (const rc of g.level.rampCol || []) if (rc.r < L.bays.length) P.drawRampColor(ctx, L.bays[rc.r], by, bw, bh, COLORS[rc.c].hex);
+      for (const m of g.level.maint || []) {
+        if (m.r >= L.bays.length) continue;
+        const at = this.maintAnim[m.r];
+        const open = at ? clamp((now - at) / 500, 0, 1) : g.ramps[m.r] === -2 ? 0 : 1;
+        if (open < 1) P.drawMaintBay(ctx, L.bays[m.r], by, bw, bh, String(Math.max(0, m.n - this.departedShown())), open);
+      }
+      for (const tv of this.tvs) {
+        if (tv.bay2 >= 0 && tv.bay2 < L.bays.length && (tv.state === 'dock' || tv.state === 'drive' || tv.state === 'crane')) P.drawWideHold(ctx, L.bays[tv.bay2], by, bw, bh);
+      }
+    }
     L.bays.forEach((x, r) => {
       const lx = x - L.slotW / 2 - 7, ly = L.wallY + 4.5;
       const s = st[r];
@@ -1969,6 +2047,74 @@ export class GameView {
     });
   }
 
+  // Baustellen (ab v1.0.0): bis Zug n offen (Hütchen + Countdown), danach gesperrt
+  drawZones(ctx, now, g) {
+    if (!g.zones?.length) return;
+    const c = this.L.cl;
+    this._zc = this._zc || [];
+    g.zones.forEach((z, zi) => {
+      const closed = g.zoneClosed(zi);
+      if (closed && !this._zc[zi]) this._zc[zi] = now;
+      if (!closed) this._zc[zi] = 0;
+      const pop = closed ? clamp(1 - (now - this._zc[zi]) / 350, 0, 1) : 0;
+      for (const [x, y] of z.cells) {
+        const p = this.gridToScreen(x + 0.5, y + 0.5);
+        P.drawZone(ctx, p.x, p.y, c, closed, pop);
+      }
+      if (!closed && g.status !== undefined) {
+        const [x, y] = z.cells[0];
+        const p = this.gridToScreen(x + 0.5, y + 0.5);
+        const left = z.n - g.moves;
+        const urgent = left <= 1;
+        const sc = urgent ? 1 + 0.12 * Math.sin(now / 90) : 1;
+        P.drawBadge(ctx, p.x, p.y, Math.max(8, c * 0.34) * sc, urgent ? '#ff2d3d' : '#ff8a00', String(left));
+      }
+    });
+  }
+
+  // Rolltore und Lackierereien (ab v1.1.0)
+  drawDoorsPaints(ctx, now, g) {
+    const c = this.L.cl;
+    (g.paints || []).forEach((pt) => {
+      const p = this.gridToScreen(pt.x + 0.5, pt.y + 0.5);
+      P.drawPaintShop(ctx, p.x, p.y, c, COLORS[pt.c].hex, COLORS[pt.c].light);
+    });
+    if (!g.doors?.length) return;
+    const dt = Math.min(1, (this.frameDt || 16) / 260);
+    g.doors.forEach((d, di) => {
+      const open = g.doorOpen ? (g.doorOpen(di) ? 1 : 0) : 0;
+      const k = this.doorK[di] ?? open;
+      this.doorK[di] = k + (open - k) * Math.min(1, dt * 2.2);
+      const p = this.gridToScreen(d.x + 0.5, d.y + 0.5);
+      P.drawDoor(ctx, p.x, p.y, c, COLORS[d.c].hex, COLORS[d.c].dark, this.doorK[di]);
+    });
+  }
+
+  // Kehrmaschinen (ab v1.0.0): fahren mit jedem Zug ein Feld weiter
+  drawSweepers(ctx, now, g) {
+    if (!g.sweepers?.length) return;
+    const c = this.L.cl;
+    if (this._swM !== g.moves) { this._swPrev = this._swM ?? g.moves; this._swM = g.moves; this._swT = now; }
+    const k = ease(clamp((now - (this._swT || 0)) / 420, 0, 1));
+    g.sweepers.forEach((w, si) => {
+      const pts = w.path.map(([x, y]) => this.gridToScreen(x + 0.5, y + 0.5));
+      P.drawSweepTrack(ctx, pts, c);
+      const i1 = g.sweeperAt(si), i0 = g.sweeperAt(si, this._swPrev);
+      const a = pts[i0], b = pts[i1];
+      const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+      // Blickrichtung: zum nächsten Feld
+      const i2 = g.sweeperAt(si, g.moves + 1);
+      const q = i1 !== i0 && k < 1 ? { f: a, t: b } : { f: pts[i1], t: pts[i2] };
+      const ang = Math.atan2(q.t.y - q.f.y, q.t.x - q.f.x);
+      if (w._a === undefined) w._a = ang;
+      let da = ang - w._a;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      w._a += da * 0.2;
+      P.drawSweeper(ctx, x, y, c, w._a, now / 120);
+    });
+  }
+
   // Torhallen: stehen am Hofrand, Tür zum Hof, so breit wie eine Spur
   drawGates(ctx) {
     const g = this.game || this.demo;
@@ -2000,6 +2146,15 @@ export class GameView {
     const selecting = this.select === 'truck';
     if (this.coop && this.game) this.drawCoopSplit(ctx);
     for (const tv of lot) this.drawTv(ctx, tv, now, true);
+    // Abgeschleppte Pannen-LKWs: werden kurz angehoben und blenden aus
+    for (const tv of this.tvs) {
+      if (tv.state !== 'towed') continue;
+      const k = clamp((now - tv.towAt) / 650, 0, 1);
+      if (k >= 1) { tv.state = 'gone'; continue; }
+      tv.alpha = 1 - k;
+      tv.lift = Math.sin(k * Math.PI) * 0.5;
+      this.drawTv(ctx, tv, now, true);
+    }
     // Koop: LKWs des Partners tragen sein Abzeichen
     if (this.coop) {
       const c = this.coop;
@@ -2021,6 +2176,28 @@ export class GameView {
     for (const tv of lot) {
       const t = tv.t;
       // Plaketten ab v0.9.9 größer (vorher cell × 0,36 bzw. feste 8)
+      // Ab v1.0.0: Chamäleon (aktuelle/nächste Farbe), Pause, Tankwagen
+      if (t.cham >= 0 && g.status !== undefined) {
+        const now0 = COLORS[t.comps[0].color].hex;
+        const nxt = COLORS[t.comps[0].color === t.col ? t.cham : t.col].hex;
+        P.drawChamBadge(ctx, tv.x, tv.y, Math.max(8, tv.cell * 0.42), now0, nxt, now);
+      }
+      // Ab v1.1.0: Kaltstart, Zoll, Pendel, Panne/Abschlepper, Überbreite
+      const br = Math.max(8, tv.cell * 0.42);
+      if (t.cold && g.status !== undefined) P.drawColdBadge(ctx, tv.x, tv.y - L_OFF(tv), br, t.warm, now);
+      if (t.insp) P.drawInspBadge(ctx, tv.x, tv.y + L_OFF(tv), br, String(t.insp));
+      if (t.flip) P.drawFlipBadge(ctx, tv.x, tv.y, br, tv.a);
+      if (t.wide) P.drawWideBadge(ctx, tv.x, tv.y, br);
+      if (t.broken >= 0) {
+        const o = this.tvs[t.broken];
+        if (o && o.state === 'lot') {
+          P.drawTowRope(ctx, tv.x, tv.y, o.x, o.y, Math.max(2, tv.cell * 0.12), now);
+          P.drawHookBadge(ctx, o.x, o.y, br * 0.9);
+        }
+        P.drawWreckBadge(ctx, tv.x, tv.y, br, now);
+      }
+      if (t.wait && g.status !== undefined && g.pauseLeft(t) > 0) P.drawPauseBadge(ctx, tv.x, tv.y - L_OFF(tv), Math.max(9, tv.cell * 0.46), String(g.pauseLeft(t)));
+      if (t.pump && g.status !== undefined) P.drawFuelBadge(ctx, tv.x, tv.y, Math.max(9, tv.cell * 0.46), String(t.pump));
       if (t.cool && g.status !== undefined) P.drawCoolBadge(ctx, tv.x, tv.y + L_OFF(tv), Math.max(9, tv.cell * 0.5), String(t.cool + 1));
       if (t.rush && g.status !== undefined) {
         const left = Math.max(0, t.rush - g.moves);
@@ -2091,10 +2268,11 @@ export class GameView {
     const sq = clamp(1 - (now - tv.squash) / 260, 0, 1);
     const hl = this.select === 'truck' && inLot ? 1 : 0;
     const comps = t.comps;
+    const c0 = tv.pcUntil && now < tv.pcUntil ? tv.pcFrom : comps[0].color;
     drawVehicle(ctx, {
       x, y, angle: tv.a, cell: tv.cell || this.L.cd, size: tv.size,
-      color: COLORS[comps[0].color].hex, color2: comps[1] ? COLORS[comps[1].color].hex : undefined,
-      colorIndex: comps[0].color, color2Index: comps[1]?.color,
+      color: COLORS[c0].hex, color2: comps[1] ? COLORS[comps[1].color].hex : undefined,
+      colorIndex: c0, color2Index: comps[1]?.color,
       hidden: tv.hidden && inLot, arrow: inLot, open: tv.state === 'dock',
       load: tv.vis.map((n, i) => ({ n, color: comps[i].color })),
       lift: tv.lift || 0, squash: sq * 0.6, highlight: hl, flash: flash > 0 ? flash * (0.5 + 0.5 * Math.sin(now / 45)) : 0,

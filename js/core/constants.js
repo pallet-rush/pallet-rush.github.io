@@ -48,6 +48,10 @@ export const COLORS = [
   { key: 'pink',   hex: '#ff6ad6', light: '#ffaeee', dark: '#d42aa6', symbol: '✿' },
   // Sonderfarbe (ab v0.8.0): Kunstwerke/Statuen für den schwarzen Sondertransport
   { key: 'black',  hex: '#23252e', light: '#4a4d5c', dark: '#0d0e13', symbol: '♛', special: true },
+  // Tankwagen (ab v1.0.0): silbern, holt keine Paletten
+  { key: 'silver', hex: '#b8c2ce', light: '#e2e7ee', dark: '#7b8795', symbol: '⛽', special: true },
+  // Pannen-LKW (ab v1.1.0): rostig-grau, holt keine Paletten
+  { key: 'wreck',  hex: '#8b7d70', light: '#b3a698', dark: '#5c5148', symbol: '⚠', special: true },
 ];
 export const SPECIAL = 8;
 

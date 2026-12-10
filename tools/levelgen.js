@@ -106,6 +106,7 @@ async function generateParallel(from = 1, to = LEVEL_PLAN.length, workers = 16, 
         (window.genStats ||= {})[i + 1] = { ...res.stats, n: res.level.trucks.length, ms };
         row(i, levels[i], res.seed, levels[i].w + '×' + levels[i].h, res.stats.rate, res.stats.moves, true, `${ms} ms`);
       }
+      if (window.onGenDone) window.onGenDone(i, res, ms);
       next();
     };
     wk.onerror = (e) => { log('Worker-Fehler: ' + e.message); window.genFailed.push('worker'); wk.terminate(); resolve(); };
@@ -157,3 +158,54 @@ $('#gen').onclick = () => generate(+$('#from').value, +$('#to').value);
 $('#save').onclick = save;
 $('#check').onclick = check;
 window.lg = { generate, generateParallel, save, check };
+
+// ---------- Unbeaufsichtigter Lauf (z. B. in Headless-Chrome) ----------
+// levelgen.html?auto=1&w=3 erzeugt alle Level, sichert den Fortschritt laufend in
+// js/data/genprogress.js (reines JSON) und setzt nach einem Abbruch dort wieder an.
+// Durchgang 1 normal, Durchgang 2 wiederholt Fehlschläge mit mehr Versuchen.
+// Am Ende werden alle Level nach js/data/levels.js gespeichert.
+async function autoRun(workers) {
+  let prog = { done: {}, stats: {}, failed: [], pass: 1, status: 'running' };
+  try {
+    const r = await fetch('/js/data/genprogress.js?t=' + Date.now());
+    if (r.ok) prog = JSON.parse(await r.text());
+  } catch { /* neu anfangen */ }
+  let dirty = 0;
+  const flush = async () => {
+    dirty = 0;
+    prog.updated = new Date().toISOString();
+    try { await fetch('/__save?file=genprogress.js', { method: 'POST', body: JSON.stringify(prog) }); } catch { /* nächster Versuch */ }
+  };
+  window.onGenDone = (i, res, ms) => {
+    const n = i + 1;
+    if (res) {
+      prog.done[n] = { id: n, ...res.level };
+      prog.stats[n] = { ...res.stats, n: res.level.trucks.length, ms, pass: prog.pass };
+      prog.failed = prog.failed.filter((x) => x !== n);
+    } else if (!prog.failed.includes(n)) prog.failed.push(n);
+    prog.progress = `${Object.keys(prog.done).length}/${LEVEL_PLAN.length}`;
+    if (++dirty >= 10) flush();
+  };
+  levels = [];
+  const N = LEVEL_PLAN.length;
+  while (prog.pass <= 2) {
+    const todo = [];
+    for (let n = 1; n <= N; n++) if (!prog.done[n] && (prog.pass === 2 || !prog.failed.includes(n))) todo.push(n);
+    if (todo.length) {
+      if (prog.pass === 1) await generateParallel(todo, 0, workers);
+      else await generateParallel(todo, 0, workers, 1200, 3);
+    }
+    await flush();
+    if (prog.pass === 1) prog.pass = 2;
+    else break;
+  }
+  levels = Array.from({ length: N }, (_, k) => prog.done[k + 1]);
+  if (levels.every(Boolean)) {
+    await save();
+    prog.status = window.saveStatus === 'saved' ? 'saved' : 'save-error';
+  } else prog.status = 'incomplete';
+  await flush();
+  window.autoStatus = prog.status;
+}
+const qs = new URLSearchParams(location.search);
+if (qs.get('auto')) autoRun(+(qs.get('w') || 2));

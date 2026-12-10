@@ -22,6 +22,27 @@
 //   barriers: [{ cells: [[x,y],...], n }]         Schranke öffnet nach n Abfahrten
 //   lights: [{ x, y, p }]   Ampel (ab v0.8.0): grün, wenn (Züge + p) gerade ist,
 //                          sonst rot (Hindernis). Schaltet mit jedem Zug um.
+//   Ab v1.0.0 (Level 1001–2000):
+//       m Chamäleon: zweite Farbe, mp Takt – im Hof wechselt die Farbe mit jedem Zug
+//         zwischen c (wenn (Züge + mp) gerade) und m; beim Losfahren bleibt sie fest
+//       w Pause: der Fahrer macht Pause, der LKW darf erst ab Zug w losfahren
+//       u Tankwagen: holt keine Paletten, pumpt u Züge lang an der Rampe und fährt dann ab
+//   sweepers: [{ path: [[x,y],...], p }]  Kehrmaschine: fährt mit jedem Zug ein Feld
+//                          weiter (hin und zurück) und versperrt das Feld, auf dem sie steht
+//   zones: [{ cells: [[x,y],...], n }]     Baustelle: ab Zug n gesperrt (Gegenteil der Schranke)
+//   Ab v1.1.0 (je eine neue Mechanik alle 100 Level ab 1001):
+//       g Kaltstart: erster Tipp glüht vor (kostet einen Zug), erst der zweite fährt los
+//       i Zollkontrolle: an der Rampe erst nach i Zügen beladbar
+//       pv Pendel-LKW: wechselt mit jedem Zug die Fahrtrichtung (vorwärts/rückwärts)
+//       bt Panne: fährt nicht selbst, wird mit LKW Nr. bt (Abschleppwagen) abgeschleppt
+//       o Überbreite: belegt an der Laderampe zwei Rampen
+//       pc Lackiererei: Farbe, in der der LKW anfangs dasteht (c = Farbe nach dem Umlackieren)
+//   doors: [{ x, y, c }]   Rolltor: offen, solange ein LKW der Farbe c an einer Rampe steht
+//   maint: [{ r, n }]      Rampe r in Wartung, öffnet nach n Abfahrten
+//   paints: [{ x, y, c }]  Lackiererei: wer darüber fährt, bekommt die Farbe c
+//   rampCol: [{ r, c }]    Farbrampe: Rampe r nur für LKWs der Farbe c
+//   fresh: [{ b, k }]      Frischware: Block b muss spätestens k Züge nach dem
+//                          Erreichen eines Ausgabeplatzes verladen sein
 //   time                   Zeitlimit in Sekunden (ab v0.8.0, nur Darstellung/Spielablauf)
 //   supply: "0120ab..."    Paletten-Schlange in fester Reihenfolge:
 //                          Ziffer = Palette, Buchstabe = Karton (Farbe verdeckt)
@@ -53,9 +74,19 @@ export const BLOCK = 4;   // Paletten pro Block (eine Reihe auf dem Band)
 export const WINDOW = 3;  // gleichzeitig verladbare Blöcke (Ausgabeplätze)
 export const SLOTS = ['L', 'R', 'C']; // Reihenfolge beim Auffüllen
 
+export const TANK = 9; // Farbe des Tankwagens (silbern, keine Paletten)
+export const WRECK = 10; // Pannen-LKW (keine Paletten)
+export const MAINT = -2; // Rampe in Wartung
+export const WIDE = -3;  // zweite Rampe eines Überbreite-LKWs
+const OPP = { U: 'D', D: 'U', L: 'R', R: 'L' };
+
 function makeComps(t) {
+  if (t.u) return [{ color: TANK, cap: 0, loaded: 0 }];
+  if (t.bt !== undefined) return [{ color: WRECK, cap: 0, loaded: 0 }];
   const caps = SIZES[t.s].caps;
-  return caps.map((cap, i) => ({ color: i === 0 ? t.c : (t.c2 ?? t.c), cap, loaded: 0 }));
+  // pc (Lackiererei): Farbe, in der der LKW anfangs dasteht – seine Paletten haben Farbe c
+  const c0 = t.pc ?? t.c;
+  return caps.map((cap, i) => ({ color: i === 0 ? c0 : (t.c2 ?? c0), cap, loaded: 0 }));
 }
 
 export class Game {
@@ -73,6 +104,9 @@ export class Game {
         rush: t.r || 0, lock: t.k ?? -1, tt: !!t.tt && !free, gate: -1,
         free, fa: free ? (t.a * Math.PI) / 180 : 0,
         pair: t.v ?? -1, cool: t.f || 0, dm: -1,
+        cham: t.m ?? -1, cp: t.mp || 0, col: t.c, wait: t.w || 0, pump: t.u || 0,
+        cold: !!t.g, warm: false, insp: t.i || 0, flip: !!t.pv && !free, tow: -1, broken: t.bt ?? -1,
+        wide: !!t.o, ramp2: -1,
       };
       if (free) o.rc = rasterCells(truckPoly(t), this.w, this.h);
       return o;
@@ -87,6 +121,8 @@ export class Game {
           id, x: g.x + dx * len, y: g.y + dy * len, dir: g.d, size: q.s, len,
           comps: makeComps(q), hidden: !!q.h, state: WAIT, ramp: -1,
           rush: 0, lock: -1, tt: false, gate: gi, pair: -1, cool: 0, dm: -1,
+          cham: -1, cp: 0, col: q.c, wait: 0, pump: 0,
+          cold: false, warm: false, insp: 0, flip: false, tow: -1, broken: -1, wide: false, ramp2: -1,
         });
         return id;
       });
@@ -94,7 +130,24 @@ export class Game {
     });
     this.barriers = (level.barriers || []).map((b) => ({ cells: b.cells, n: b.n, open: false }));
     this.lights = (level.lights || []).map((l) => ({ x: l.x, y: l.y, p: l.p || 0 }));
+    this.sweepers = (level.sweepers || []).map((w) => ({ path: w.path, p: w.p || 0 }));
+    this.zones = (level.zones || []).map((z) => ({ cells: z.cells, n: z.n }));
+    this.doors = level.doors || [];
+    this.paints = level.paints || [];
+    this.rampCol = {};
+    for (const rc of level.rampCol || []) this.rampCol[rc.r] = rc.c;
+    this.hasRC = !!(level.rampCol && level.rampCol.length);
+    this.fresh = {};
+    for (const f of level.fresh || []) this.fresh[f.b] = f.k;
+    this.arr = {}; // Frischware: Zug, an dem der Block einen Ausgabeplatz erreicht hat
+    for (const t of this.trucks) if (t.broken >= 0 && this.trucks[t.broken]) this.trucks[t.broken].tow = t.id;
+    // Felder, auf die sich keine Drehscheibe drehen darf (Kehrmaschinen-Weg, Baustellen)
+    this.res = new Set();
+    for (const w of this.sweepers) for (const [x, y] of w.path) this.res.add(y * this.w + x);
+    for (const z of this.zones) for (const [x, y] of z.cells) this.res.add(y * this.w + x);
+    for (const pt of this.paints) this.res.add(pt.y * this.w + pt.x);
     this.ramps = new Array(level.ramps + (opts.extraRamps || 0)).fill(-1);
+    for (const m of level.maint || []) if (m.r < this.ramps.length) this.ramps[m.r] = MAINT;
     this.supply = parseSupply(level.supply);
     this.si = 0;        // erste Palette des vordersten noch nicht verladenen Blocks
     this.used = [];     // verladene Blöcke (1 = weg)
@@ -117,7 +170,9 @@ export class Game {
     }
     for (const b of this.barriers) for (const [x, y] of b.cells) this.grid[y * this.w + x] = OBST;
     for (const l of this.lights) this.grid[l.y * this.w + l.x] = OBST;
+    for (const d of this.doors) this.grid[d.y * this.w + d.x] = OBST;
     this.blk = this._blockLists();
+    this._tint();
     const ev = [];
     this._spawn(ev);
     this._reveal(ev);
@@ -130,6 +185,8 @@ export class Game {
     if (t.free) return { cx: t.x, cy: t.y, a: t.fa };
     if (dir === t.dir) return gridPose(t.x, t.y, dir, t.len);
     const [dx, dy] = DIRS[t.dir];
+    // Pendel-LKW: gleiche Felder, der Kopf ist das andere Ende
+    if (t.flip) return gridPose(t.x - dx * (t.len - 1), t.y - dy * (t.len - 1), dir, t.len);
     const px = t.x - dx * (t.len - 1), py = t.y - dy * (t.len - 1);
     const [ex, ey] = DIRS[dir];
     return gridPose(px + ex * (t.len - 1), py + ey * (t.len - 1), dir, t.len);
@@ -150,9 +207,13 @@ export class Game {
     this.gates.forEach((g) => obs.push({ j: -1, b: -1, poly: gatePoly(g), cx: g.x + 0.5, cy: g.y + 0.5, r: 2 }));
     this.barriers.forEach((b, bi) => { for (const [x, y] of b.cells) obs.push({ j: -1, b: bi, poly: cellPoly(x, y), cx: x + 0.5, cy: y + 0.5, r: 1 }); });
     this.lights.forEach((l, li) => obs.push({ j: -1, b: -1, l: li, poly: cellPoly(l.x, l.y), cx: l.x + 0.5, cy: l.y + 0.5, r: 1 }));
+    this.sweepers.forEach((w, si) => w.path.forEach(([x, y], k) => obs.push({ j: -1, b: -1, s: si, k, poly: cellPoly(x, y), cx: x + 0.5, cy: y + 0.5, r: 1 })));
+    this.zones.forEach((z, zi) => { for (const [x, y] of z.cells) obs.push({ j: -1, b: -1, z: zi, poly: cellPoly(x, y), cx: x + 0.5, cy: y + 0.5, r: 1 }); });
+    this.doors.forEach((d, di) => obs.push({ j: -1, b: -1, o: di, poly: cellPoly(d.x, d.y), cx: d.x + 0.5, cy: d.y + 0.5, r: 1 }));
+    this.paints.forEach((d, pi) => obs.push({ j: -1, b: -1, p: pi, poly: cellPoly(d.x, d.y), cx: d.x + 0.5, cy: d.y + 0.5, r: 1 }));
     const lists = [];
     for (const t of this.trucks) {
-      const dirs = t.tt ? CLOCKWISE : [t.dir];
+      const dirs = t.tt ? CLOCKWISE : t.flip ? [t.dir, OPP[t.dir]] : [t.dir];
       const per = {};
       for (const d of dirs) {
         const p = this.pose(t, d);
@@ -163,12 +224,12 @@ export class Game {
           const ox = o.cx - p.cx, oy = o.cy - p.cy;
           if (ox * c + oy * s < -o.r || Math.abs(-ox * s + oy * c) > BODY_W / 2 + o.r) continue;
           const dist = sweepDist(p.cx, p.cy, p.a, BODY_W, o.poly);
-          if (dist !== null) out.push({ d: dist, j: o.j, jd: o.jd, b: o.b ?? -1, l: o.l ?? -1 });
+          if (dist !== null) out.push({ d: dist, j: o.j, jd: o.jd, b: o.b ?? -1, l: o.l ?? -1, s: o.s ?? -1, k: o.k ?? -1, z: o.z ?? -1, o: o.o ?? -1, p: o.p ?? -1 });
         }
         out.sort((a, b) => a.d - b.d);
         per[d] = out;
       }
-      lists.push(t.tt ? per : per[t.dir]);
+      lists.push(t.tt || t.flip ? per : per[t.dir]);
     }
     return lists;
   }
@@ -185,6 +246,15 @@ export class Game {
     g.gates = this.gates.map((x) => ({ ...x }));
     g.barriers = this.barriers.map((b) => ({ ...b }));
     g.lights = this.lights;
+    g.sweepers = this.sweepers;
+    g.zones = this.zones;
+    g.doors = this.doors;
+    g.paints = this.paints;
+    g.rampCol = this.rampCol;
+    g.hasRC = this.hasRC;
+    g.fresh = this.fresh;
+    g.arr = { ...this.arr };
+    g.res = this.res;
     g.ramps = this.ramps.slice();
     g.supply = this.supply; // wird nur von Boni verändert, dann vorher kopiert
     g.si = this.si;
@@ -223,13 +293,86 @@ export class Game {
     return ((this.moves + this.lights[i].p) & 1) === 0;
   }
 
+  // Kehrmaschine si: Index des Feldes auf ihrem Weg, auf dem sie gerade steht (pendelt hin und her)
+  sweeperAt(si, moves = this.moves) {
+    const w = this.sweepers[si];
+    const n = w.path.length;
+    if (n < 2) return 0;
+    const per = 2 * (n - 1);
+    const q = (moves + w.p) % per;
+    return q < n ? q : per - q;
+  }
+
+  // Baustelle zi schon gesperrt?
+  zoneClosed(zi) {
+    return this.moves >= this.zones[zi].n;
+  }
+
+  // Rolltor di offen? (ein LKW seiner Farbe steht an einer Rampe)
+  doorOpen(di) {
+    const c = this.doors[di].c;
+    for (const id of this.ramps) if (id >= 0 && this.trucks[id].comps.some((cp) => cp.color === c)) return true;
+    return false;
+  }
+
+  // Zollkontrolle: wie viele Züge noch bis zur Freigabe an der Rampe? (0 = frei)
+  inspLeft(t) {
+    return t.insp && t.state === RAMP ? Math.max(0, t.insp - (this.moves - t.dm)) : 0;
+  }
+
+  // Frischware: wie viele Züge darf Block b noch warten? (null = kein Frischblock oder noch nicht da)
+  freshLeft(b) {
+    const k = this.fresh[b];
+    if (k === undefined || this.used[b] || this.arr[b] === undefined) return null;
+    return k - (this.moves - this.arr[b]);
+  }
+
+  // Passt LKW t an Rampe r? (Farbrampe)
+  rampFits(t, r) {
+    const c = this.rampCol[r];
+    return c === undefined || t.comps.some((cp) => cp.color === c);
+  }
+
+  // Erste freie Rampe für LKW t (ab Rampe `from`), sonst -1
+  freeRamp(t, from = 0, not = -1) {
+    for (let r = from; r < this.ramps.length; r++) if (r !== not && this.ramps[r] === -1 && (!t || this.rampFits(t, r))) return r;
+    return -1;
+  }
+
+  // Zweite Rampe für Überbreite/Konvoi
+  rampPair(t, u) {
+    const r = this.freeRamp(t);
+    if (r < 0) return null;
+    const r2 = this.freeRamp(u || null, 0, r);
+    if (r2 < 0) return null;
+    return [r, r2];
+  }
+
+  // Chamäleon: aktuelle Farbe im Hof
+  chamColor(t, moves = this.moves) {
+    return ((moves + t.cp) & 1) === 0 ? t.col : t.cham;
+  }
+
+  // Pausen-LKW: wie viele Züge noch Pause? (0 = darf fahren)
+  pauseLeft(t) {
+    return t.wait ? Math.max(0, t.wait - this.moves) : 0;
+  }
+
+  // Tankwagen an der Rampe: wie viele Züge pumpt er noch?
+  pumpLeft(t) {
+    return t.pump && t.state === RAMP ? Math.max(0, t.pump - (this.moves - t.dm)) : 0;
+  }
+
   // Erstes Hindernis auf dem Weg nach vorne (LKW-Nummer oder OBST), sonst EMPTY.
   // ign: dieser LKW zählt nicht (Konvoi-Partner fährt gleichzeitig los).
   // allGreen: Ampeln als grün ansehen (um „nur die Ampel ist rot“ zu erkennen).
   blockerOf(t, ign = -1, allGreen = false) {
-    const list = t.tt ? this.blk[t.id][t.dir] : this.blk[t.id];
+    const list = t.tt || t.flip ? this.blk[t.id][t.dir] : this.blk[t.id];
     for (const e of list) {
-      if (e.l >= 0) {
+      if (e.p >= 0) continue; // Lackiererei: darüber fahren
+      if (e.o >= 0) {
+        if (!this.doorOpen(e.o)) return OBST;
+      } else if (e.l >= 0) {
         if (!allGreen && !this.lightGreen(e.l)) return OBST;
       } else if (e.j >= 0) {
         if (e.j === ign) continue;
@@ -237,6 +380,10 @@ export class Game {
         if (o.state === LOT && (e.jd === undefined || o.dir === e.jd)) return e.j;
       } else if (e.b >= 0) {
         if (!this.barriers[e.b].open) return OBST;
+      } else if (e.s >= 0) {
+        if (this.sweeperAt(e.s) === e.k) return OBST;
+      } else if (e.z >= 0) {
+        if (this.zoneClosed(e.z)) return OBST;
       } else return OBST;
     }
     return EMPTY;
@@ -257,6 +404,8 @@ export class Game {
 
   canExit(t) {
     if (t.state !== LOT || this.isLocked(t)) return false;
+    if (t.wait && this.moves < t.wait) return false;
+    if (t.broken >= 0 || (t.cold && !t.warm)) return false;
     const u = this.partner(t);
     if (!u) return this.blockerOf(t) === EMPTY;
     return !this.isLocked(u) && this.blockerOf(t, u.id) === EMPTY && this.blockerOf(u, t.id) === EMPTY;
@@ -280,7 +429,7 @@ export class Game {
 
   freeRampCount() {
     let n = 0;
-    for (const r of this.ramps) if (r < 0) n++;
+    for (const r of this.ramps) if (r === -1) n++;
     return n;
   }
 
@@ -299,7 +448,15 @@ export class Game {
     if (!this.sandbox && this.ramps.indexOf(-1) < 0) return [];
     const out = [];
     const two = this.sandbox || this.freeRampCount() >= 2;
-    for (const t of this.trucks) if (this.canExit(t) && (two || !this.partner(t))) out.push(t.id);
+    for (const t of this.trucks) {
+      // Kaltstart: Vorglühen ist ein eigener Zug (geht auch, wenn der Weg noch zu ist)
+      if (t.cold && !t.warm && t.state === LOT && !this.isLocked(t)) { out.push(t.id); continue; }
+      if (!this.canExit(t)) continue;
+      const u = this.partner(t);
+      if (this.sandbox) { out.push(t.id); continue; }
+      if (u || t.wide) { if (two && this.rampPair(t, u)) out.push(t.id); continue; }
+      if (this.freeRamp(t) >= 0) out.push(t.id);
+    }
     return out;
   }
 
@@ -311,6 +468,16 @@ export class Game {
     const t = this.trucks[id];
     if (!t || t.state !== LOT) return { ok: false, reason: 'invalid' };
     if (this.isLocked(t)) return { ok: false, reason: 'locked', key: t.lock };
+    if (t.wait && this.moves < t.wait) return { ok: false, reason: 'pause', left: t.wait - this.moves };
+    if (t.broken >= 0) return { ok: false, reason: 'broken', tow: t.broken };
+    if (t.cold && !t.warm) {
+      if (!this.sandbox && this.ramps.indexOf(-1) < 0) return { ok: false, reason: 'noRamp' };
+      t.warm = true;
+      this.moves++;
+      const ev = [{ type: 'warm', id: t.id }];
+      this._afterLotChange(ev);
+      return { ok: true, events: ev };
+    }
     const u = this.partner(t);
     if (u && this.isLocked(u)) return { ok: false, reason: 'locked', key: u.lock, id: u.id };
     const red = this.onlyRed(t);
@@ -331,11 +498,10 @@ export class Game {
       this._afterLotChange(ev);
       return { ok: true, events: ev };
     }
-    const r = this.ramps.indexOf(-1);
-    if (r < 0) return { ok: false, reason: 'noRamp' };
     if (u) {
-      const r2 = this.ramps.indexOf(-1, r + 1);
-      if (r2 < 0) return { ok: false, reason: 'noRamp2' };
+      const rp = this.rampPair(t, u);
+      if (!rp) return { ok: false, reason: this.freeRampCount() ? 'noRamp2' : 'noRamp' };
+      const [r, r2] = rp;
       const ev = [];
       this._sendToRamp(t, r, ev, false, true);
       this._sendToRamp(u, r2, ev, false, true);
@@ -344,6 +510,15 @@ export class Game {
       this._afterLotChange(ev);
       return { ok: true, events: ev };
     }
+    if (t.wide) {
+      const rp = this.rampPair(t, null);
+      if (!rp) return { ok: false, reason: this.freeRampCount() ? 'noRamp2' : 'noRamp', wide: true };
+      const ev = [];
+      this._sendToRamp(t, rp[0], ev, false, false, rp[1]);
+      return { ok: true, events: ev };
+    }
+    const r = this.freeRamp(t);
+    if (r < 0) return { ok: false, reason: this.ramps.indexOf(-1) >= 0 ? 'rampColor' : 'noRamp' };
     const ev = [];
     this._sendToRamp(t, r, ev, false);
     return { ok: true, events: ev };
@@ -361,20 +536,23 @@ export class Game {
   useCrane(id, pick = 'front') {
     if (this.status !== 'playing') return null;
     const t = this.trucks[id];
-    if (!t || t.state !== LOT) return null;
-    const r = this.ramps.indexOf(-1);
-    if (r < 0) return null;
+    if (!t || t.state !== LOT || t.broken >= 0) return null;
+    const rp = t.wide ? this.rampPair(t, null) : [this.freeRamp(t), -1];
+    if (!rp || rp[0] < 0) return null;
+    const r = rp[0];
     const ev = [];
     // Kran hebt nur diesen LKW: der Konvoi löst sich
     if (t.pair >= 0) { const u = this.trucks[t.pair]; u.pair = -1; t.pair = -1; ev.push({ type: 'unpair', id: t.id, other: u.id }); }
     // Ab v0.8.1: Seine Paletten rücken in der Schlange nach vorne – direkt hinter
     // die der schon geparkten LKWs. Sonst stünde er oft lange nutzlos an der Rampe
     // und der Kran machte das Level unlösbar (vorher ~45 % der Fälle).
-    // pick: 'front' nimmt die vordersten passenden Blöcke, 'back' die hintersten
+    // pick: 'none' lässt die Schlange unverändert, 'front' nimmt die vordersten passenden Blöcke, 'back' die hintersten
     // (wichtig, wenn ein anderer LKW gleicher Farbe die vorderen braucht).
     // main.js wählt per Solver die Variante, die das Level lösbar hält.
-    if (this._pullForward(this.ramps.filter((id) => id >= 0), t.id, pick === 'back')) ev.push({ type: 'shuffle' });
-    this._sendToRamp(t, r, ev, true);
+    // Ab v1.0.0: Die anderen geparkten LKWs werden dabei NICHT mehr vorgezogen und aufgefüllt
+    // (vorher kamen ihre Paletten zuerst). 'none' = Schlange bleibt, wie sie ist.
+    if (pick !== 'none' && this._pullForward([], t.id, pick === 'back')) ev.push({ type: 'shuffle' });
+    this._sendToRamp(t, r, ev, true, false, rp[1]);
     return ev;
   }
 
@@ -481,13 +659,7 @@ export class Game {
     });
     this._advance();
     const t2 = this.trucks[id];
-    if (t2.comps.every((cp) => cp.loaded >= cp.cap)) {
-      this.ramps[r] = -1;
-      t2.state = GONE;
-      t2.ramp = -1;
-      this.departed++;
-      ev.push({ type: 'depart', ramp: r, id });
-    }
+    if (t2.comps.every((cp) => cp.loaded >= cp.cap)) this._depart(t2, ev);
     ev.push({ type: 'requeue' });
     this._resolve(ev);
     this._afterResolve(ev);
@@ -505,22 +677,55 @@ export class Game {
     }
   }
 
-  _sendToRamp(t, r, ev, crane, convoy = false) {
+  _sendToRamp(t, r, ev, crane, convoy = false, r2 = -1) {
+    // Lackiererei: Felder auf dem Weg nach draußen färben den LKW um (nicht beim Kran)
+    let paint = -1, pi = -1;
+    const from = t.comps[0].color;
+    if (!crane && this.paints.length && t.comps[0].color < 8) {
+      const list = t.tt || t.flip ? this.blk[t.id][t.dir] : this.blk[t.id];
+      for (const e of list) if (e.p >= 0) { paint = this.paints[e.p].c; pi = e.p; }
+      if (paint >= 0) for (const cp of t.comps) cp.color = paint;
+    }
     this._removeFromLot(t);
     t.state = RAMP;
     t.ramp = r;
     t.hidden = false;
     this.ramps[r] = t.id;
-    ev.push({ type: 'exit', id: t.id, ramp: r, crane, convoy });
+    if (r2 >= 0) { t.ramp2 = r2; this.ramps[r2] = WIDE; }
+    ev.push({ type: 'exit', id: t.id, ramp: r, crane, convoy, ramp2: r2, paint, paintAt: pi, from });
+    // Abschleppwagen nimmt den Pannen-LKW mit
+    if (t.tow >= 0) {
+      const b = this.trucks[t.tow];
+      if (b.state === LOT) {
+        this._removeFromLot(b);
+        b.state = GONE;
+        this.departed++;
+        ev.push({ type: 'tow', id: b.id, by: t.id });
+      }
+    }
     if (convoy) return; // tap() zählt den Zug einmal für beide
     this.moves++;
     t.dm = this.moves;
     this._afterLotChange(ev);
   }
 
+  // LKW t verlässt die Rampe (voll beladen bzw. fertig gepumpt)
+  _depart(t, ev) {
+    const r = t.ramp;
+    this.ramps[r] = -1;
+    if (t.ramp2 >= 0) { this.ramps[t.ramp2] = -1; t.ramp2 = -1; }
+    t.state = GONE;
+    t.ramp = -1;
+    this.departed++;
+    ev.push({ type: 'depart', ramp: r, id: t.id });
+  }
+
   // Nach jedem Zug: Drehscheiben, Tore, Beladen, Schranken, Planen, Eilaufträge.
   _afterLotChange(ev) {
+    this._tint();
+    this._pumpOut(ev);
     this._rotate(ev);
+    this._flip(ev);
     this._spawn(ev);
     if (!this.sandbox) this._resolve(ev);
     this._afterResolve(ev);
@@ -539,6 +744,7 @@ export class Game {
   // Schranken, Tore, Planen, Eilaufträge. Liefert true, wenn ein Eilauftrag verpasst wurde.
   _settle(ev) {
     this._openBarriers(ev);
+    this._openMaint(ev);
     this._spawn(ev);
     this._reveal(ev);
     if (this.sandbox) return false;
@@ -551,6 +757,14 @@ export class Game {
       if (t.cool && t.state === RAMP && this.moves - t.dm > t.cool) {
         this.status = 'lost';
         ev.push({ type: 'lost', reason: 'cool', id: t.id });
+        return true;
+      }
+    }
+    for (const b in this.fresh) {
+      const left = this.freshLeft(+b);
+      if (left !== null && left < 0) {
+        this.status = 'lost';
+        ev.push({ type: 'lost', reason: 'fresh', block: +b });
         return true;
       }
     }
@@ -588,6 +802,10 @@ export class Game {
       head[0] = next(0, s0); head[1] = next(1, s0);
       sl.C = head[0] < 0 ? head[1] : head[1] < 0 ? head[0] : Math.min(head[0], head[1]);
     }
+    for (const k of SLOTS) {
+      const b = sl[k];
+      if (b >= 0 && this.fresh[b] !== undefined && this.arr[b] === undefined) this.arr[b] = this.moves;
+    }
   }
 
   // Die verladbaren Blöcke (Nummern) an den Ausgabeplätzen, vorderster zuerst.
@@ -614,6 +832,43 @@ export class Game {
     while (this.si < this.supply.length && this.used[this.si / BLOCK]) this.si += BLOCK;
   }
 
+  // Chamäleons im Hof nehmen die Farbe des aktuellen Zuges an
+  _tint() {
+    for (const t of this.trucks) {
+      if (t.cham >= 0 && (t.state === LOT || t.state === WAIT)) t.comps[0].color = this.chamColor(t);
+    }
+  }
+
+  // Tankwagen fahren ab, sobald sie fertig gepumpt haben
+  _pumpOut(ev) {
+    for (const t of this.trucks) {
+      if (!t.pump || t.state !== RAMP || this.moves - t.dm < t.pump) continue;
+      this._depart(t, ev);
+    }
+  }
+
+  // Pendel-LKWs wechseln nach jedem Zug die Fahrtrichtung (gleiche Felder)
+  _flip(ev) {
+    for (const t of this.trucks) {
+      if (!t.flip || t.state !== LOT) continue;
+      const [dx, dy] = DIRS[t.dir];
+      t.x -= dx * (t.len - 1);
+      t.y -= dy * (t.len - 1);
+      t.dir = OPP[t.dir];
+      ev.push({ type: 'flip', id: t.id, to: t.dir });
+    }
+  }
+
+  // Wartungsrampen öffnen nach n Abfahrten
+  _openMaint(ev) {
+    for (const m of this.level.maint || []) {
+      if (this.ramps[m.r] === MAINT && this.departed >= m.n) {
+        this.ramps[m.r] = -1;
+        ev.push({ type: 'maintOpen', ramp: m.r });
+      }
+    }
+  }
+
   // Drehscheiben drehen sich nach jedem Zug um 90° im Uhrzeigersinn (falls Platz).
   _rotate(ev) {
     for (const t of this.trucks) {
@@ -629,7 +884,7 @@ export class Game {
         for (let i = 1; i < t.len; i++) {
           const x = px + ex * i;
           const y = py + ey * i;
-          if (!this.inBounds(x, y) || this.grid[y * this.w + x] !== EMPTY) { ok = false; break; }
+          if (!this.inBounds(x, y) || this.grid[y * this.w + x] !== EMPTY || this.res.has(y * this.w + x)) { ok = false; break; }
         }
         if (!ok) continue;
         this._removeFromLot(t);
@@ -704,13 +959,7 @@ export class Game {
         this.used[b] = 1;
         this._advance();
         const t = this.trucks[id];
-        if (t.comps.every((cp) => cp.loaded >= cp.cap)) {
-          this.ramps[tg.r] = -1;
-          t.state = GONE;
-          t.ramp = -1;
-          this.departed++;
-          ev.push({ type: 'depart', ramp: tg.r, id });
-        }
+        if (t.comps.every((cp) => cp.loaded >= cp.cap)) this._depart(t, ev);
         done = true;
         break;
       }
@@ -726,6 +975,7 @@ export class Game {
       const id = this.ramps[r];
       if (id < 0) continue;
       const t = this.trucks[id];
+      if (t.insp && this.moves - t.dm < t.insp) continue; // Zollkontrolle läuft noch
       for (let ci = 0; ci < t.comps.length; ci++) {
         const comp = t.comps[ci];
         if (comp.color !== color || comp.cap - comp.loaded < BLOCK) continue;
@@ -758,17 +1008,31 @@ export class Game {
     this._fillSlots();
     let s = '';
     for (const t of this.trucks) s += t.state;
-    for (const t of this.trucks) if (t.tt && t.state === LOT) s += t.dir;
+    for (const t of this.trucks) if ((t.tt || t.flip) && t.state === LOT) s += t.dir;
+    for (const t of this.trucks) if (t.cold && t.state === LOT) s += t.warm ? 'W' : 'c';
     const rs = [];
-    for (const id of this.ramps) {
-      if (id >= 0) rs.push(id + ':' + this.trucks[id].comps.map((c) => c.loaded).join(','));
+    const pc = this.paints.length > 0;
+    for (let r = 0; r < this.ramps.length; r++) {
+      const id = this.ramps[r];
+      if (id >= 0) {
+        const t = this.trucks[id];
+        rs.push((this.hasRC ? r + '@' : '') + id + ':' + t.comps.map((c) => c.loaded).join(',') + (t.cham >= 0 || pc ? 'm' + t.comps[0].color : '')
+          + (t.insp && this.moves - t.dm < t.insp ? 'i' + (this.moves - t.dm) : ''));
+      } else if (id === MAINT) rs.push('M' + r);
     }
     rs.sort();
     let u = '';
     for (let b = this.si / BLOCK, n = b + 12; b < n; b++) u += this.used[b] ? 1 : 0;
     let x = '';
-    if (this.lights.length) x += '|' + (this.moves & 1);
+    if (this.lights.length || this.trucks.some((t) => t.cham >= 0 && t.state === LOT)) x += '|' + (this.moves & 1);
+    for (let i = 0; i < this.sweepers.length; i++) x += '|s' + this.sweeperAt(i) + ((this.moves + this.sweepers[i].p) % (2 * Math.max(1, this.sweepers[i].path.length - 1)) < this.sweepers[i].path.length ? 'f' : 'b');
+    for (let i = 0; i < this.zones.length; i++) x += this.zoneClosed(i) ? 'Z' : 'z';
+    for (const t of this.trucks) {
+      if (t.wait && t.state === LOT && t.wait > this.moves) x += '|' + t.id + 'w' + (t.wait - this.moves);
+      if (t.pump && t.state === RAMP) x += '|' + t.id + 'u' + (this.moves - t.dm);
+    }
     for (const t of this.trucks) if (t.cool && t.state === RAMP) x += '|' + t.id + 'c' + (this.moves - t.dm);
+    for (const b in this.fresh) { const l = this.freshLeft(+b); if (l !== null) x += '|f' + b + ':' + l; }
     return s + '|' + rs.join(';') + '|' + this.si + u + '|' + this.ramps.length + '|' + this.slot.L + ',' + this.slot.R + ',' + this.slot.C + x;
   }
 }
@@ -780,6 +1044,7 @@ export function validateLevel(level) {
   const addNeed = (t) => {
     const sz = SIZES[t.s];
     if (!sz) { errors.push(`unbekannte Größe ${t.s}`); return; }
+    if (t.u || t.bt !== undefined) return; // Tankwagen/Pannen-LKW brauchen keine Paletten
     sz.caps.forEach((cap, i) => {
       const c = i === 0 ? t.c : (t.c2 ?? t.c);
       need[c] = (need[c] || 0) + cap;
@@ -813,6 +1078,17 @@ export function validateLevel(level) {
     if ((t.s === 'X') !== (t.c === 8) && !(t.s === 'T')) errors.push(`LKW ${i}: Sondertransport/Kunstwerk passt nicht`);
   });
   (level.lights || []).forEach((l, li) => occupy(l.x, l.y, `Ampel ${li}`));
+  (level.sweepers || []).forEach((w, si) => w.path.forEach(([x, y]) => occupy(x, y, `Kehrmaschine ${si}`)));
+  (level.zones || []).forEach((z, zi) => z.cells.forEach(([x, y]) => occupy(x, y, `Baustelle ${zi}`)));
+  (level.doors || []).forEach((d, di) => occupy(d.x, d.y, `Rolltor ${di}`));
+  (level.paints || []).forEach((d, pi) => occupy(d.x, d.y, `Lackiererei ${pi}`));
+  level.trucks.forEach((t, i) => {
+    if (t.bt !== undefined && (t.bt < 0 || t.bt >= level.trucks.length || t.bt === i || level.trucks[t.bt].bt !== undefined)) errors.push(`LKW ${i}: ungültige Panne`);
+    if (t.pv && t.a !== undefined) errors.push(`LKW ${i}: Pendel-LKW frei gestellt`);
+  });
+  level.trucks.forEach((t, i) => {
+    if (t.m !== undefined && (t.m === t.c || t.s === 'T' || t.s === 'X' || t.v !== undefined || t.u)) errors.push(`LKW ${i}: ungültiges Chamäleon`);
+  });
   (level.gates || []).forEach((g, gi) => {
     occupy(g.x, g.y, `Tor ${gi}`);
     g.q.forEach(addNeed);
@@ -821,6 +1097,10 @@ export function validateLevel(level) {
   (level.gates || []).forEach((g, gi) => polys.push({ P: gatePoly(g), what: `Tor ${gi}` }));
   (level.barriers || []).forEach((b, bi) => b.cells.forEach(([x, y]) => polys.push({ P: cellPoly(x, y), what: `Schranke ${bi}` })));
   (level.lights || []).forEach((l, li) => polys.push({ P: cellPoly(l.x, l.y), what: `Ampel ${li}` }));
+  (level.sweepers || []).forEach((w, si) => w.path.forEach(([x, y]) => polys.push({ P: cellPoly(x, y), what: `Kehrmaschine ${si}` })));
+  (level.zones || []).forEach((z, zi) => z.cells.forEach(([x, y]) => polys.push({ P: cellPoly(x, y), what: `Baustelle ${zi}` })));
+  (level.doors || []).forEach((d, di) => polys.push({ P: cellPoly(d.x, d.y), what: `Rolltor ${di}` }));
+  (level.paints || []).forEach((d, pi) => polys.push({ P: cellPoly(d.x, d.y), what: `Lackiererei ${pi}` }));
   for (let i = 0; i < polys.length; i++) {
     for (let k = i + 1; k < polys.length; k++) {
       const A = polys[i], B = polys[k];

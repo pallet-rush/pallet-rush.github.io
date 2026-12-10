@@ -3456,3 +3456,466 @@ export function drawConvoyLink(ctx, ax, ay, bx, by, w = 6, t = 0) {
   }
   ctx.restore();
 }
+
+// ---------- Mechaniken ab v1.0.0 ----------
+
+// Chamäleon-Plakette: Kreis halb in der aktuellen, halb in der nächsten Farbe,
+// dazu zwei Pfeile im Kreis (Farbe wechselt mit jedem Zug).
+export function drawChamBadge(ctx, x, y, r, hexNow, hexNext, t = 0) {
+  ctx.save();
+  circle(ctx, x + r * 0.08, y + r * 0.18, r * 1.1, 'rgba(0,0,0,0.25)');
+  circle(ctx, x, y, r * 1.1, '#ffffff');
+  const a0 = -Math.PI / 2 + Math.sin(t / 600) * 0.25;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r * 0.9, a0, a0 + Math.PI); ctx.closePath();
+  ctx.fillStyle = hexNow; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r * 0.9, a0 + Math.PI, a0 + TAU); ctx.closePath();
+  ctx.fillStyle = hexNext; ctx.fill();
+  // Kreispfeile
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.2, r * 0.2);
+  for (const k of [0, Math.PI]) {
+    const s = a0 + k + 0.5, e = a0 + k + 2.4, R = r * 0.5;
+    ctx.beginPath(); ctx.arc(x, y, R, s, e); ctx.stroke();
+    const hx = x + Math.cos(e) * R, hy = y + Math.sin(e) * R, ta = e + Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(hx + Math.cos(ta - 2.5) * r * 0.32, hy + Math.sin(ta - 2.5) * r * 0.32);
+    ctx.lineTo(hx, hy);
+    ctx.lineTo(hx + Math.cos(ta + 2.5) * r * 0.32, hy + Math.sin(ta + 2.5) * r * 0.32);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Pausen-Plakette: lila Scheibe mit Kaffeetasse, Zahl = Züge bis Pausenende
+export function drawPauseBadge(ctx, x, y, r, text = '') {
+  ctx.save();
+  circle(ctx, x + r * 0.08, y + r * 0.18, r * 1.08, 'rgba(0,0,0,0.25)');
+  circle(ctx, x, y, r * 1.08, '#ffffff');
+  circle(ctx, x, y, r * 0.88, '#8b5cf6');
+  // Tasse
+  const w = r * 0.9, h = r * 0.62, cx = x - r * 0.08, cy = y + r * 0.12;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); rr(ctx, cx - w / 2, cy - h / 2, w, h, h * 0.35); ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.strokeStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(cx + w / 2, cy - h * 0.05, h * 0.26, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+  // Dampf
+  ctx.lineWidth = Math.max(0.8, r * 0.1);
+  ctx.lineCap = 'round';
+  for (const dx of [-0.2, 0.15]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * r, cy - h / 2 - r * 0.08);
+    ctx.quadraticCurveTo(cx + dx * r + r * 0.14, cy - h / 2 - r * 0.25, cx + dx * r, cy - h / 2 - r * 0.42);
+    ctx.stroke();
+  }
+  if (text !== '') {
+    const bx = x + r * 1.0, by = y + r * 0.72, br = r * 0.72;
+    circle(ctx, bx, by, br * 1.12, '#ffffff');
+    circle(ctx, bx, by, br * 0.92, '#3b1f7a');
+    outlinedText(ctx, String(text), bx, by + br * 0.05, br * 1.25, '#ffffff', '#3b1f7a', br * 0.15);
+  }
+  ctx.restore();
+}
+
+// Tank-Plakette: Tropfen auf silberner Scheibe, Zahl = Züge zum Pumpen
+export function drawFuelBadge(ctx, x, y, r, text = '', urgent = false) {
+  ctx.save();
+  circle(ctx, x + r * 0.08, y + r * 0.18, r * 1.08, 'rgba(0,0,0,0.25)');
+  circle(ctx, x, y, r * 1.08, '#ffffff');
+  circle(ctx, x, y, r * 0.88, urgent ? '#ff8a00' : '#4b5563');
+  ctx.fillStyle = '#ffd21a';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.62);
+  ctx.bezierCurveTo(x + r * 0.15, y - r * 0.3, x + r * 0.45, y - r * 0.05, x + r * 0.45, y + r * 0.2);
+  ctx.arc(x, y + r * 0.2, r * 0.45, 0, Math.PI);
+  ctx.bezierCurveTo(x - r * 0.45, y - r * 0.05, x - r * 0.15, y - r * 0.3, x, y - r * 0.62);
+  ctx.fill();
+  circle(ctx, x - r * 0.15, y + r * 0.12, r * 0.12, 'rgba(255,255,255,0.7)');
+  if (text !== '') {
+    const bx = x + r * 1.0, by = y + r * 0.72, br = r * 0.72;
+    circle(ctx, bx, by, br * 1.12, '#ffffff');
+    circle(ctx, bx, by, br * 0.92, '#1f2937');
+    outlinedText(ctx, String(text), bx, by + br * 0.05, br * 1.25, '#ffffff', '#1f2937', br * 0.15);
+  }
+  ctx.restore();
+}
+
+// Kehrmaschinen-Spur: gestrichelte gelbe Linie mit Punkten auf den Feldern
+export function drawSweepTrack(ctx, pts, cell) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255,200,40,0.55)';
+  ctx.lineWidth = Math.max(2, cell * 0.16);
+  ctx.setLineDash([cell * 0.16, cell * 0.14]);
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const p of pts) {
+    circle(ctx, p.x, p.y, cell * 0.12, 'rgba(255,200,40,0.7)');
+  }
+  ctx.restore();
+}
+
+// Kehrmaschine (von oben): orangefarbener Kasten, Fahrerhaus, zwei drehende Bürsten vorn.
+// a = Fahrtrichtung (rad), spin = Bürstendrehung
+export function drawSweeper(ctx, x, y, cell, a, spin = 0) {
+  const L = cell * 0.86, W = cell * 0.62;
+  ctx.save();
+  softShadow(ctx, x + cell * 0.05, y + cell * 0.12, L * 0.55, W * 0.55, 0.35);
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  // Bürsten vorn
+  for (const sy of [-1, 1]) {
+    const bx = L * 0.38, by = sy * W * 0.42, br = W * 0.3;
+    circle(ctx, bx, by, br, '#2b2f38');
+    ctx.strokeStyle = '#c9ced8';
+    ctx.lineWidth = Math.max(0.8, cell * 0.035);
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const q = spin * sy + (k * Math.PI) / 3;
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(q) * br * 0.95, by + Math.sin(q) * br * 0.95);
+    }
+    ctx.stroke();
+  }
+  // Aufbau
+  fillRR(ctx, -L / 2, -W / 2, L * 0.72, W, W * 0.2, '#ff8a00');
+  fillRR(ctx, -L / 2 + L * 0.05, -W / 2 + W * 0.12, L * 0.5, W * 0.76, W * 0.16, '#ffa733');
+  // Warnstreifen
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-L / 2 + L * 0.1, -W * 0.08, L * 0.42, W * 0.16);
+  // Fahrerhaus
+  fillRR(ctx, L * 0.2, -W / 2 + W * 0.04, L * 0.24, W * 0.92, W * 0.18, '#f4f6fa');
+  fillRR(ctx, L * 0.3, -W / 2 + W * 0.16, L * 0.11, W * 0.68, W * 0.1, '#4aa3ff');
+  // Rundumleuchte
+  const on = Math.sin(spin * 2) > 0;
+  circle(ctx, -L * 0.02, 0, W * 0.13, on ? '#ffd21a' : '#c98a00');
+  if (on) circle(ctx, -L * 0.02, 0, W * 0.26, 'rgba(255,210,26,0.25)');
+  ctx.restore();
+}
+
+// Baustelle: offen = orange gestrichelter Rahmen mit Hütchen; gesperrt = Absperrung
+// mit rot-weißer Bake. cell = Feldgröße
+export function drawZone(ctx, x, y, cell, closed, pop = 0) {
+  const S = cell;
+  ctx.save();
+  if (!closed) {
+    ctx.fillStyle = 'rgba(255,140,0,0.16)';
+    ctx.beginPath(); rr(ctx, x - S * 0.47, y - S * 0.47, S * 0.94, S * 0.94, S * 0.12); ctx.fill();
+    ctx.lineWidth = Math.max(1.5, S * 0.07);
+    ctx.strokeStyle = '#ff8a00';
+    ctx.setLineDash([S * 0.14, S * 0.09]);
+    ctx.beginPath(); rr(ctx, x - S * 0.43, y - S * 0.43, S * 0.86, S * 0.86, S * 0.1); ctx.stroke();
+    ctx.setLineDash([]);
+    for (const [dx, dy] of [[-0.28, -0.18], [0.28, 0.32]]) drawCone(ctx, x + dx * S, y + dy * S, S * 0.32);
+  } else {
+    const k = 1 + pop * 0.25;
+    ctx.fillStyle = 'rgba(30,30,40,0.25)';
+    ctx.beginPath(); rr(ctx, x - S * 0.47, y - S * 0.47, S * 0.94, S * 0.94, S * 0.12); ctx.fill();
+    // schraffierte Platte
+    ctx.save();
+    ctx.beginPath(); rr(ctx, x - S * 0.44 * k, y - S * 0.44 * k, S * 0.88 * k, S * 0.88 * k, S * 0.1); ctx.clip();
+    ctx.fillStyle = '#ffd21a';
+    ctx.fillRect(x - S, y - S, 2 * S, 2 * S);
+    ctx.strokeStyle = '#1d2129';
+    ctx.lineWidth = S * 0.12;
+    ctx.beginPath();
+    for (let i = -4; i <= 4; i++) { ctx.moveTo(x + i * S * 0.25 - S, y - S); ctx.lineTo(x + i * S * 0.25 + S, y + S); }
+    ctx.stroke();
+    ctx.restore();
+    ctx.lineWidth = Math.max(1.2, S * 0.05);
+    ctx.strokeStyle = '#1d2129';
+    ctx.beginPath(); rr(ctx, x - S * 0.44 * k, y - S * 0.44 * k, S * 0.88 * k, S * 0.88 * k, S * 0.1); ctx.stroke();
+    drawCone(ctx, x, y + S * 0.26, S * 0.52);
+  }
+  ctx.restore();
+}
+
+// ---------- Mechaniken ab v1.1.0 ----------
+
+// Kleine Zahlen-Blase rechts unten an einer Plakette
+function numBubble(ctx, x, y, r, text, bg = '#1d2540') {
+  if (text === '' || text === undefined || text === null) return;
+  const bx = x + r * 1.0, by = y + r * 0.72, br = r * 0.72;
+  circle(ctx, bx, by, br * 1.12, '#ffffff');
+  circle(ctx, bx, by, br * 0.92, bg);
+  outlinedText(ctx, String(text), bx, by + br * 0.05, br * 1.25, '#ffffff', bg, br * 0.15);
+}
+function disc(ctx, x, y, r, fill) {
+  circle(ctx, x + r * 0.08, y + r * 0.18, r * 1.08, 'rgba(0,0,0,0.25)');
+  circle(ctx, x, y, r * 1.08, '#ffffff');
+  circle(ctx, x, y, r * 0.88, fill);
+}
+
+// Kaltstart: Glühwendel; kalt = blau-grau, vorgeglüht = orange leuchtend
+export function drawColdBadge(ctx, x, y, r, warm = false, t = 0) {
+  ctx.save();
+  if (warm) {
+    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t / 120);
+    circle(ctx, x, y, r * 1.5, '#ffb020');
+    ctx.globalAlpha = 1;
+  }
+  disc(ctx, x, y, r, warm ? '#ff7a00' : '#475a78');
+  ctx.strokeStyle = warm ? '#fff3b0' : '#c9d6ea';
+  ctx.lineWidth = Math.max(1, r * 0.16);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const n = 4, w = r * 1.0;
+  ctx.moveTo(x - w / 2, y + r * 0.15);
+  for (let i = 0; i <= n; i++) ctx.lineTo(x - w / 2 + (w * (i + 0.5)) / (n + 1), y + (i % 2 ? r * 0.35 : -r * 0.35));
+  ctx.lineTo(x + w / 2, y + r * 0.15);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Zollkontrolle: Stempel auf blauer Scheibe, Zahl = Züge Kontrolle
+export function drawInspBadge(ctx, x, y, r, text = '', urgent = false) {
+  ctx.save();
+  disc(ctx, x, y, r, urgent ? '#1e9e5a' : '#1f5fbf');
+  ctx.fillStyle = '#ffffff';
+  // Griff, Hals, Stempelplatte
+  ctx.beginPath(); ctx.arc(x, y - r * 0.38, r * 0.2, 0, TAU); ctx.fill();
+  ctx.fillRect(x - r * 0.09, y - r * 0.25, r * 0.18, r * 0.3);
+  ctx.beginPath(); rr(ctx, x - r * 0.45, y + r * 0.02, r * 0.9, r * 0.22, r * 0.06); ctx.fill();
+  ctx.fillRect(x - r * 0.52, y + r * 0.32, r * 1.04, r * 0.1);
+  numBubble(ctx, x, y, r, text, '#123a7a');
+  ctx.restore();
+}
+
+// Pendel-LKW: zwei Pfeile in entgegengesetzte Richtungen; a = aktuelle Fahrtrichtung
+export function drawFlipBadge(ctx, x, y, r, a = 0) {
+  ctx.save();
+  disc(ctx, x, y, r, '#0f9a8c');
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.lineCap = 'round';
+  // vorne (Fahrtrichtung) kräftig, hinten blasser
+  ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.2); ctx.lineTo(r * 0.35, -r * 0.2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(r * 0.6, -r * 0.2); ctx.lineTo(r * 0.25, -r * 0.45); ctx.lineTo(r * 0.25, r * 0.05); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath(); ctx.moveTo(r * 0.5, r * 0.25); ctx.lineTo(-r * 0.35, r * 0.25); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-r * 0.6, r * 0.25); ctx.lineTo(-r * 0.25, 0); ctx.lineTo(-r * 0.25, r * 0.5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// Panne: Warndreieck (blinkt), Abschleppwagen: Haken
+export function drawWreckBadge(ctx, x, y, r, t = 0) {
+  ctx.save();
+  const on = Math.sin(t / 220) > -0.3;
+  disc(ctx, x, y, r, on ? '#ff8a00' : '#c45f00');
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.moveTo(x, y - r * 0.55); ctx.lineTo(x + r * 0.55, y + r * 0.42); ctx.lineTo(x - r * 0.55, y + r * 0.42); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e0261b';
+  ctx.beginPath(); ctx.moveTo(x, y - r * 0.32); ctx.lineTo(x + r * 0.35, y + r * 0.3); ctx.lineTo(x - r * 0.35, y + r * 0.3); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - r * 0.05, y - r * 0.12, r * 0.1, r * 0.24);
+  ctx.fillRect(x - r * 0.05, y + r * 0.17, r * 0.1, r * 0.07);
+  ctx.restore();
+}
+export function drawHookBadge(ctx, x, y, r) {
+  ctx.save();
+  disc(ctx, x, y, r, '#2a3550');
+  ctx.strokeStyle = '#ffc21a';
+  ctx.lineWidth = Math.max(1.2, r * 0.2);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.55);
+  ctx.lineTo(x, y + r * 0.1);
+  ctx.arc(x - r * 0.25, y + r * 0.1, r * 0.25, 0, Math.PI * 0.95);
+  ctx.stroke();
+  ctx.restore();
+}
+// Abschleppseil zwischen Abschleppwagen und Pannen-LKW
+export function drawTowRope(ctx, ax, ay, bx, by, w = 3, t = 0) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = w + 2;
+  ctx.strokeStyle = 'rgba(20,20,30,0.55)';
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.lineWidth = w;
+  ctx.strokeStyle = '#ffc21a';
+  ctx.setLineDash([w * 2.2, w * 1.6]);
+  ctx.lineDashOffset = -t / 60;
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.restore();
+}
+
+// Überbreite: gelb-schwarz gestreifte Scheibe mit Doppelpfeil
+export function drawWideBadge(ctx, x, y, r) {
+  ctx.save();
+  disc(ctx, x, y, r, '#ffd21a');
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.88, 0, TAU); ctx.clip();
+  ctx.strokeStyle = 'rgba(29,33,41,0.35)';
+  ctx.lineWidth = r * 0.22;
+  ctx.beginPath();
+  for (let i = -3; i <= 3; i++) { ctx.moveTo(x + i * r * 0.5 - r, y - r); ctx.lineTo(x + i * r * 0.5 + r, y + r); }
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#1d2129';
+  ctx.strokeStyle = '#1d2129';
+  ctx.lineWidth = Math.max(1, r * 0.16);
+  ctx.beginPath(); ctx.moveTo(-r * 0.35 + x, y); ctx.lineTo(r * 0.35 + x, y); ctx.stroke();
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(x + s * r * 0.65, y); ctx.lineTo(x + s * r * 0.3, y - r * 0.3); ctx.lineTo(x + s * r * 0.3, y + r * 0.3); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Rolltor in Farbe hex: open 0 = zu (Lamellen), 1 = hochgerollt
+export function drawDoor(ctx, x, y, cell, hex, dark, open = 0) {
+  const S = cell;
+  ctx.save();
+  const w = S * 0.9, h = S * 0.9;
+  // Rahmen
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); rr(ctx, x - w / 2 + 1, y - h / 2 + 2, w, h, S * 0.08); ctx.fill();
+  ctx.fillStyle = '#3a4152';
+  ctx.beginPath(); rr(ctx, x - w / 2, y - h / 2, w, h, S * 0.08); ctx.fill();
+  const iw = w * 0.8, ih = h * 0.8;
+  const top = y - ih / 2;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x - iw / 2, top, iw, ih);
+  // Lamellen
+  const sh = ih * (1 - 0.85 * open);
+  ctx.fillStyle = hex;
+  ctx.fillRect(x - iw / 2, top, iw, sh);
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = Math.max(0.8, S * 0.035);
+  ctx.beginPath();
+  for (let k = 1; k * ih * 0.16 < sh; k++) { ctx.moveTo(x - iw / 2, top + k * ih * 0.16); ctx.lineTo(x + iw / 2, top + k * ih * 0.16); }
+  ctx.stroke();
+  // Walze oben
+  ctx.fillStyle = dark;
+  ctx.fillRect(x - w / 2, top - S * 0.06, w, S * 0.1);
+  if (open > 0.5) {
+    ctx.strokeStyle = 'rgba(34,224,107,0.95)';
+    ctx.lineWidth = Math.max(1.2, S * 0.07);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - S * 0.16, y + S * 0.16); ctx.lineTo(x - S * 0.02, y + S * 0.28); ctx.lineTo(x + S * 0.2, y + S * 0.04); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Lackiererei: Farbklecks mit Sprühdose
+export function drawPaintShop(ctx, x, y, cell, hex, light) {
+  const S = cell;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); rr(ctx, x - S * 0.46, y - S * 0.46, S * 0.92, S * 0.92, S * 0.14); ctx.fill();
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = Math.max(1.2, S * 0.06);
+  ctx.setLineDash([S * 0.12, S * 0.08]);
+  ctx.beginPath(); rr(ctx, x - S * 0.42, y - S * 0.42, S * 0.84, S * 0.84, S * 0.12); ctx.stroke();
+  ctx.setLineDash([]);
+  // Klecks
+  ctx.fillStyle = hex;
+  ctx.beginPath();
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU;
+    const rad = S * (i % 2 ? 0.2 : 0.3);
+    const px = x + Math.cos(a) * rad, py = y + S * 0.05 + Math.sin(a) * rad;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  circle(ctx, x - S * 0.06, y - S * 0.01, S * 0.07, light);
+  // Sprühdose
+  ctx.fillStyle = '#e8ecf2';
+  ctx.beginPath(); rr(ctx, x + S * 0.16, y - S * 0.42, S * 0.16, S * 0.26, S * 0.04); ctx.fill();
+  ctx.fillStyle = hex;
+  ctx.fillRect(x + S * 0.16, y - S * 0.34, S * 0.16, S * 0.08);
+  ctx.fillStyle = '#1d2129';
+  ctx.fillRect(x + S * 0.21, y - S * 0.47, S * 0.06, S * 0.06);
+  ctx.restore();
+}
+
+// Rampen-Schilder: Wartung (Hütchen + Schraubenschlüssel + Zahl), Farbrampe (Farbmarkierung)
+export function drawMaintBay(ctx, x, y, w, h, text = '', open = 0) {
+  ctx.save();
+  ctx.globalAlpha = 1 - open;
+  ctx.beginPath(); ctx.rect(x - w / 2, y - h / 2, w, h); ctx.clip();
+  ctx.fillStyle = 'rgba(255,210,26,0.85)';
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.strokeStyle = 'rgba(29,33,41,0.85)';
+  ctx.lineWidth = w * 0.14;
+  ctx.beginPath();
+  for (let i = -6; i <= 6; i++) { ctx.moveTo(x + i * w * 0.32 - h, y - h); ctx.lineTo(x + i * w * 0.32 + h, y + h); }
+  ctx.stroke();
+  ctx.restore();
+  if (open >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - open;
+  const r = Math.min(w * 0.36, 11);
+  disc(ctx, x, y, r, '#2a3550');
+  // Schraubenschlüssel
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.2, r * 0.22);
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - r * 0.35, y + r * 0.35); ctx.lineTo(x + r * 0.2, y - r * 0.2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + r * 0.28, y - r * 0.28, r * 0.24, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+  numBubble(ctx, x, y, r, text, '#c2410c');
+  drawCone(ctx, x - w * 0.3, y + h * 0.42, Math.min(w * 0.3, 9));
+  drawCone(ctx, x + w * 0.3, y + h * 0.42, Math.min(w * 0.3, 9));
+  ctx.restore();
+}
+export function drawRampColor(ctx, x, y, w, h, hex) {
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = hex;
+  const cw = w * 0.5;
+  for (let k = 0; k < 3; k++) {
+    const yy = y + h * 0.3 - k * h * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(x - cw / 2, yy + h * 0.06);
+    ctx.lineTo(x, yy - h * 0.06);
+    ctx.lineTo(x + cw / 2, yy + h * 0.06);
+    ctx.lineTo(x + cw / 2, yy + h * 0.12);
+    ctx.lineTo(x, yy);
+    ctx.lineTo(x - cw / 2, yy + h * 0.12);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = Math.max(1.5, w * 0.06);
+  ctx.strokeStyle = hex;
+  ctx.strokeRect(x - w / 2 + 1.5, y - h / 2 + 1.5, w - 3, h - 3);
+  ctx.restore();
+}
+// zweite, mitbelegte Rampe eines Überbreite-LKWs
+export function drawWideHold(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2); ctx.clip();
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = '#ffd21a';
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.strokeStyle = '#1d2129';
+  ctx.lineWidth = w * 0.12;
+  ctx.beginPath();
+  for (let i = -6; i <= 6; i++) { ctx.moveTo(x + i * w * 0.3 - h, y - h); ctx.lineTo(x + i * w * 0.3 + h, y + h); }
+  ctx.stroke();
+  ctx.restore();
+  drawWideBadge(ctx, x, y, Math.min(w * 0.3, 9));
+}
+
+// Frischware: Blatt auf grüner Scheibe, Zahl = Züge, bis die Ware verdirbt
+export function drawFreshBadge(ctx, x, y, r, text = '', urgent = false) {
+  ctx.save();
+  disc(ctx, x, y, r, urgent ? '#e0261b' : '#16a34a');
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.45, y + r * 0.4);
+  ctx.quadraticCurveTo(x - r * 0.5, y - r * 0.45, x + r * 0.45, y - r * 0.45);
+  ctx.quadraticCurveTo(x + r * 0.4, y + r * 0.35, x - r * 0.45, y + r * 0.4);
+  ctx.fill();
+  ctx.strokeStyle = urgent ? '#e0261b' : '#16a34a';
+  ctx.lineWidth = Math.max(0.8, r * 0.1);
+  ctx.beginPath(); ctx.moveTo(x - r * 0.35, y + r * 0.3); ctx.lineTo(x + r * 0.25, y - r * 0.25); ctx.stroke();
+  numBubble(ctx, x, y, r, text, urgent ? '#7f1010' : '#0c5a2a');
+  ctx.restore();
+}

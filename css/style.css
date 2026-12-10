@@ -2315,3 +2315,29 @@ body.land #menu #btn-play {
   animation: riseIn 0.7s 0.1s cubic-bezier(.2,1.4,.4,1) both;
 }
 body.land #menu .menu-foot { grid-column: 1 / -1; grid-row: 4; }
+
+/* ab v1.0.0: Präzisions-Level (Fehltipps), neue Level-Typen im Banner */
+.hud-duel.miss-mode .hd-opp { display: none; }
+.hud-duel.miss-mode .hd-clock {
+  background: radial-gradient(circle, #fff 0 2px, #ff3b3b 2.5px 4px, #fff 4.5px 5.5px, #ff3b3b 6px) !important;
+}
+.hud-duel.miss-mode .hd-clock::after { display: none; }
+.hud-duel.miss-mode.miss-low .hd-me { animation: cdpulse 0.5s ease-in-out infinite alternate; color: #ffd0d0; }
+.hud-duel.miss-mode.bump .hd-me b { display: inline-block; animation: popSwap 0.35s cubic-bezier(.2,1.8,.4,1); }
+.lb-type.night { background: #2b2f6b; }
+.lb-type.precise { background: #d8264f; }
+
+/* ab v1.0.0: Abschlusslevel jeder Welt, gesperrte Welten */
+.lv-final {
+  position: absolute; left: -8px; top: -9px; width: 25px; height: 25px; border-radius: 50%; border: 2px solid #fff; z-index: 2;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 2v16' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M6 3h10l-2.5 3.5L16 10H6z' fill='%23fff'/%3E%3Cpath d='M6 3h3v3.5H6zM12 3h3l-1.5 2v1.5H12zM9 6.5h3V10H9z' fill='%231d2129'/%3E%3C/svg%3E") center / 15px no-repeat, linear-gradient(180deg, #ffd23a, #e08a00);
+  box-shadow: 0 1px 0 #7a4a00, 0 2px 3px rgba(0,0,0,0.3), 0 0 8px rgba(255,200,40,0.8);
+}
+.panel.map .wmap-path .wnode.final { width: 64px; height: 64px; margin: -32px 0 0 -32px; font-size: 20px;
+  box-shadow: 0 0 0 4px #ffd23a, 0 0 14px rgba(255,190,30,0.85), 0 4px 0 rgba(0,0,0,0.25); }
+.level-grid button:disabled .lv-final { filter: saturate(0.5); opacity: 0.9; }
+.wmap.locked .world-banner { filter: grayscale(0.55) brightness(0.85); }
+.wb-lock { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); white-space: nowrap; padding: 3px 10px 4px;
+  border-radius: 999px; background: rgba(15,20,45,0.82); color: #fff; font-size: 12px; font-weight: 800; }
+.wb-lock::before { content: '🔒 '; }
+.lb-type.final { background: linear-gradient(180deg, #ffd23a, #e08a00); color: #3a2200; }

@@ -3,3 +3,4 @@ Thumbs.db
 __pycache__/
 *.pyc
 .claude/
+js/data/genprogress.js

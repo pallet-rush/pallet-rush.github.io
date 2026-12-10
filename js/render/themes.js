@@ -68,6 +68,24 @@ const PINE = { tree: 'pine' };
 const CACTUS = { tree: 'cactus', treePal: null, bushPal: ['#6d7a2a', '#8f9c35', '#b4bf55', '#dfe69a'] };
 const JUNGLE = { tree: 'palm', treePal: null, lawn: ['#3fbf55', '#1f8a3a'], bushPal: ['#1d6a2a', '#2c8a3a', '#4fae56', '#a6e0ab'], ground: ['#bfe0a8', '#9fcd88'], groundFx: 'moss' };
 
+// Ab v1.0.0 weitere Extras für die Welten 51–100
+const LAVENDER = { lawn: ['#b68cf0', '#8a5ad6'], bushPal: ['#5a2f9e', '#7a4ac6', '#a07ae6', '#dcc8ff'], treePal: ['#5f6b2a', '#7d8a3a', '#a2ad5c', '#d2d99a'], curb: '#efe6ff' };
+const VOLCANO = { ground: ['#4a3b3b', '#2c2323'], groundFx: 'gravel', lawn: ['#ff7a2a', '#c8360e'], curb: '#3a2e2e',
+  treePal: ['#2b2222', '#4a3a36', '#6b5650', '#9a8478'], bushPal: ['#5a1a0a', '#9a2e10', '#e0521a', '#ffb347'] };
+const MARS = { ground: ['#d9774a', '#b45330'], groundFx: 'sand', concrete: ['#f0d2c0', '#e2b9a2'], lawn: ['#e0683a', '#b0451e'], curb: '#f3c2a6',
+  tree: 'cactus', treePal: null, bushPal: ['#7a2a14', '#a8401e', '#d0643a', '#f2a27a'] };
+const CANDY = { ground: ['#ffd6ea', '#ffb8da'], groundFx: 'sparkle', concrete: ['#fff4fa', '#fde3f0'], lawn: ['#9ff0d0', '#5fd6ac'], curb: '#ffffff',
+  treePal: ['#ff6fa8', '#ff9cc4', '#ffd0e4', '#fff0f7'], bushPal: ['#5fd6ac', '#8ae8c4', '#bff5df', '#ffffff'] };
+const TUNDRA = { ground: ['#cfd8c8', '#b2bfac'], groundFx: 'moss', lawn: ['#9fb59a', '#7d9478'], tree: 'pine',
+  bushPal: ['#4e6a50', '#6d8a6c', '#93ad90', '#cfe0cb'], treePal: null };
+const REEF = { ground: ['#4fd8e0', '#22a9c8'], groundFx: 'water', lawn: ['#fbe2a8', '#f0c77a'], curb: '#ffffff', tree: 'palm', treePal: null,
+  bushPal: ['#ff6f61', '#ff9a8a', '#ffc2b8', '#fff0ec'] };
+const HARVEST = { lawn: ['#f2c94c', '#d9a62a'], curb: '#fff2c4', treePal: ['#b5531a', '#e07b26', '#f5a83e', '#ffd889'],
+  bushPal: ['#9c6a14', '#c98d22', '#e8b44a', '#fbe3a0'], ground: ['#e9dcae', '#d8c58a'], groundFx: 'gravel' };
+const MOON = { ground: ['#b8bcc6', '#8f949f'], groundFx: 'gravel', concrete: ['#e6e8ec', '#d2d5dc'], lawn: ['#9aa0ac', '#767c88'], curb: '#d8dbe2',
+  tree: 'neon', treePal: null, bushPal: ['#5a6070', '#7a8090', '#a0a6b4', '#dfe2ea'] };
+const SPRING = { lawn: ['#7ee86a', '#3fc24a'], treePal: ['#3f9a2a', '#62c23a', '#94e05c', '#d4f7a6'], bushPal: ['#ffd23a', '#ff9cc4', '#8fd8ff', '#ffffff'] };
+
 // Ab v0.6.6: 20 Level je Welt → 15 Welten. Welten 1–10 bei Tag (je ein Grundthema),
 // 11–15 die schönsten Abend-/Nachtvarianten. Index = Welt-1, base = Index in BASE.
 export const WORLD_SIZE = 20;
@@ -114,6 +132,57 @@ const WORLD_LOOK = [
   { base: 4, time: 'night', extra: WINTER },   // 48 Frostneon
   { base: 7, time: 'day', extra: JUNGLE },     // 49 Dschungelwerk
   { base: 9, time: 'night', extra: BLOSSOM },  // 50 Kronjuwelen
+  // Ab v1.0.0: 2000 Level → 100 Welten
+  { base: 0, time: 'day', extra: LAVENDER }, // 51 Lavendelfelder
+  { base: 1, time: 'dusk', extra: VOLCANO }, // 52 Vulkanhafen
+  { base: 2, time: 'day', extra: MARS }, // 53 Marsdepot
+  { base: 0, time: 'day', extra: CANDY }, // 54 Zuckerwattenstadt
+  { base: 3, time: 'day', extra: TUNDRA }, // 55 Tundrastation
+  { base: 6, time: 'day', extra: REEF }, // 56 Riffhafen
+  { base: 5, time: 'day', extra: HARVEST }, // 57 Erntehof
+  { base: 8, time: 'night', extra: MOON }, // 58 Mondbasis
+  { base: 7, time: 'night', extra: VOLCANO }, // 59 Lavaschmiede
+  { base: 4, time: 'dusk', extra: CANDY }, // 60 Neonmarkt
+  { base: 0, time: 'day', extra: SPRING }, // 61 Frühlingswiese
+  { base: 2, time: 'dusk', extra: LAVENDER }, // 62 Wüstenrose
+  { base: 1, time: 'night', extra: TUNDRA }, // 63 Nordlichtfjord
+  { base: 9, time: 'day', extra: HARVEST }, // 64 Goldene Ernte
+  { base: 9, time: 'dusk', extra: JUNGLE }, // 65 Dschungeltempel
+  { base: 8, time: 'dusk', extra: MARS }, // 66 Roter Planet
+  { base: 7, time: 'day', extra: CANDY }, // 67 Bonbonfabrik
+  { base: 6, time: 'night', extra: REEF }, // 68 Mitternachtsriff
+  { base: 5, time: 'night', extra: LAVENDER }, // 69 Lavendelnacht
+  { base: 3, time: 'night', extra: MOON }, // 70 Kraterlager
+  { base: 0, time: 'night', extra: BLOSSOM }, // 71 Blütennacht
+  { base: 2, time: 'day', extra: CACTUS }, // 72 Kaktustal
+  { base: 3, time: 'dusk', extra: VOLCANO }, // 73 Eisvulkan
+  { base: 1, time: 'day', extra: PINE }, // 74 Pinienhafen
+  { base: 5, time: 'night', extra: HARVEST }, // 75 Erntemond
+  { base: 4, time: 'day', extra: SPRING }, // 76 Arkadenhalle
+  { base: 8, time: 'night', extra: TUNDRA }, // 77 Sternwarte
+  { base: 7, time: 'dusk', extra: MARS }, // 78 Kupferwerk
+  { base: 6, time: 'dusk', extra: OASIS }, // 79 Palmenlagune
+  { base: 9, time: 'night', extra: MOON }, // 80 Diamantmine
+  { base: 1, time: 'dusk', extra: BLOSSOM }, // 81 Blütenhafen
+  { base: 2, time: 'night', extra: MARS }, // 82 Dünenmeer
+  { base: 5, time: 'dusk', extra: WINTER }, // 83 Raureifwald
+  { base: 4, time: 'night', extra: CANDY }, // 84 Bonbonnacht
+  { base: 6, time: 'dusk', extra: JUNGLE }, // 85 Tropensturm
+  { base: 7, time: 'day', extra: TUNDRA }, // 86 Mooswerk
+  { base: 8, time: 'day', extra: LAVENDER }, // 87 Lavendelterminal
+  { base: 2, time: 'dusk', extra: VOLCANO }, // 88 Glutwüste
+  { base: 9, time: 'day', extra: WINTER }, // 89 Frostschatz
+  { base: 0, time: 'night', extra: MOON }, // 90 Mondstadt
+  { base: 6, time: 'day', extra: SPRING }, // 91 Korallengarten
+  { base: 1, time: 'day', extra: AUTUMN }, // 92 Herbsthafen
+  { base: 3, time: 'night', extra: WINTER }, // 93 Polarnacht
+  { base: 4, time: 'dusk', extra: CACTUS }, // 94 Kaktusneon
+  { base: 0, time: 'dusk', extra: HARVEST }, // 95 Erntefest
+  { base: 6, time: 'night', extra: VOLCANO }, // 96 Vulkaninsel
+  { base: 8, time: 'night', extra: CANDY }, // 97 Sternenhafen
+  { base: 5, time: 'day', extra: JUNGLE }, // 98 Urwaldlager
+  { base: 7, time: 'night', extra: MARS }, // 99 Marsnacht
+  { base: 9, time: 'dusk', extra: BLOSSOM }, // 100 Meisterpalast
 ];
 
 export const DEFAULT_THEME = {

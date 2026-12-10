@@ -1,6 +1,6 @@
 # Pallet Rush – Design-Dokument
 
-Stand: 05.12.2026 · Version 0.9.10
+Stand: 10.12.2026 · Version 1.0.0
 Autor: Nino Bernhardt · Technik: Claude Code
 
 Dieses Dokument hält alle abgestimmten Entscheidungen fest. Bei Änderungen
@@ -62,19 +62,103 @@ dieser Farbe.
 - Ein LKW setzt erst rückwärts in die Bucht, wenn sie wirklich frei ist; sonst
   wartet er davor. LKWs fahren nie ineinander.
 
-## 5. Welten und Mechaniken (1000 Level)
+## 5. Welten und Mechaniken (2000 Level)
 
 Eine Welt umfasst 20 Level (ab v0.6.6; vorher 10 Level je Welt und 30 Welten).
-Die Level sind in Abschnitte zu 10 Level gebaut: Bis Level 100 bringt jeder
-Abschnitt eine neue Mechanik, danach kombiniert jeder Abschnitt zwei bekannte.
-Level 10 und 20 jeder Welt sind Boss-Level. Die erste Begegnung mit einer
+Die Level sind in Abschnitte zu 10 Level gebaut (Fahrplan der Mechaniken: siehe
+unten „Mechanik-Fahrplan und Schwierigkeit“). Level 10 und 20 jeder Welt sind Boss-Level. Die erste Begegnung mit einer
 Mechanik wird mit einem kurzen Hinweis-Fenster erklärt. Bis Level 300 gibt es
 keine Echtzeit-Uhren, alles läuft zug- oder abfahrtsbasiert, damit der Solver
 jedes Level garantiert prüfen kann. Einzige Ausnahme ab v0.8.0 sind die
 Zeitlevel (siehe Abschnitte 31–100): Die Uhr ist großzügig bemessen, die
 Lösbarkeit selbst prüft der Solver wie immer zugbasiert.
 
-### Die 50 Welten
+### Mechanik-Fahrplan und Schwierigkeit (ab v1.1.0 – gilt für alle 2000 Level)
+
+v1.1.0 hat alle 2000 Level neu erzeugt. Die Unterabschnitte weiter unten
+(„Abschnitte 1–10“ … „101–200“) beschreiben die alten Stände; ihre Erklärungen der
+Mechaniken gelten weiter, ihre Level-Nummern und Kombinationen nicht mehr.
+
+**Neue Mechanik:** bis Level 100 alle 20 Level, von 101 bis 500 alle 50 Level, ab 501
+alle 100 Level. Damit gibt es 27 Mechaniken (Plan: `MECH_SCHEDULE` in
+`js/data/levelplan.js`, Erklärfenster: `MECH_INTRO` in `js/main.js`):
+
+| Level | Mechanik | Level | Mechanik | Level | Mechanik |
+|---|---|---|---|---|---|
+| 21 | Plane | 301 | Sondertransport | 1001 | Kaltstart |
+| 41 | Tor | 351 | Kühl-LKW | 1101 | Rolltor |
+| 61 | Schranke | 401 | Ampel | 1201 | Zollkontrolle |
+| 81 | Eilauftrag | 451 | Konvoi | 1301 | Rampe in Wartung |
+| 101 | Anhängerzug | 501 | Chamäleon | 1401 | Pendel-LKW |
+| 151 | Kette | 601 | Pause | 1501 | Lackiererei |
+| 201 | Kartonpaletten | 701 | Kehrmaschine | 1601 | Farbrampe |
+| 251 | Drehscheibe | 801 | Baustelle | 1701 | Panne / Abschleppwagen |
+|  |  | 901 | Tankwagen | 1801 | Überbreite |
+|  |  |  |  | 1901 | Frischware |
+
+Level-Typen (erstes Auftreten): Zeitlevel 123, Enger Hof 173, Großlieferung 225,
+Nachtschicht 327, Präzision 437, Abschlusslevel 20.
+
+**Die 10 neuen Mechaniken (ab Level 1001):** Alle werden nach der Referenz-Partie
+aus der Lösung gesetzt und mit der echten Spiellogik nachgespielt.
+
+| Mechanik | Regel | Leveldaten |
+|---|---|---|
+| Kaltstart | Blaue Schneeflocken-Plakette. Der erste Tipp startet den Motor (kostet einen Zug, geht auch bei blockiertem Weg), erst der zweite fährt los. | Truck `g` |
+| Rolltor | Tor in Farbe X auf einem Feld; offen nur, solange ein LKW der Farbe X an einer Rampe steht. | `doors: [{x,y,c}]` |
+| Zollkontrolle | Stempel-Plakette mit Zahl: An der Rampe bekommt der LKW so viele Züge lang keine Paletten (Countdown an der Rampe). | Truck `i` |
+| Rampe in Wartung | Eine Rampe ist gesperrt, bis N LKWs abgefahren sind (Zahl auf der Rampe). | `maint: [{r,n}]` |
+| Pendel-LKW | Zwei Fahrerhäuser, wechselt mit jedem Zug die Fahrtrichtung. | Truck `pv` |
+| Lackiererei | Farbklecks auf einem Feld: Wer darüber fährt, wird umlackiert (anfangs falsche Farbe `pc`, Ziel = echte Farbe). | `paints: [{x,y,c}]` |
+| Farbrampe | Eine Rampe nimmt nur LKWs ihrer Farbe. | `rampCol: [{r,c}]` |
+| Panne | Grauer Pannen-LKW (Farbe 10, Warndreieck) fährt nicht selbst; der Abschleppwagen mit Haken nimmt ihn mit, wenn er losfährt. | Truck `bt` (Abschlepper-ID) |
+| Überbreite | Belegt an der Rampe zwei Plätze, braucht also zwei freie Rampen. | Truck `o` |
+| Frischware | Paletten mit Blatt müssen nach dem Erscheinen am Ausgabeplatz innerhalb N Zügen verladen sein, sonst verloren. | `fresh: [{b,k}]` |
+
+Nicht kombiniert werden: Tor + Schranke + Ampel, Wartung/Überbreite/Konvoi
+untereinander (außer Konvoi + Überbreite), Wartung oder Überbreite im Engen Hof.
+
+**Häufigkeit:** Jedes Level ab 21 hat mindestens eine Mechanik. Die neueste ist in
+ihren ersten 10 Leveln immer dabei (in den ersten 3 allein), danach in jedem zweiten
+Level und in jedem schweren Level. Die übrigen Plätze bekommen die freigeschalteten
+Mechaniken reihum – die am längsten nicht gesehene zuerst. So kommt jede Mechanik
+nach ihrer Einführung immer wieder (im Plan höchstens ~30 Level Pause). Anzahl je
+Level: bis 100 eine (ab 61 teils zwei), bis 300 zwei bis drei, ab 301 zwei bis drei,
+ab 1001 in 4 von 10 Leveln drei; schwere und sehr schwere Level je eine mehr.
+
+**Schwierigkeit je Zehnerblock:** Level 6 ist „schwer“, Level 10 „sehr schwer“
+(`planDifficulty`). Schwer liegt immer über allen normalen Leveln des Blocks: eine Falle
+mehr als das Maximum der normalen, 2 LKWs mehr, dichter, längere LKWs, der simulierte
+Spieler darf nur 85 % so oft gewinnen wie im schwersten normalen Level. Sehr schwer
+legt auf „schwer“ noch einmal dasselbe drauf (Fallen-Obergrenze 8 bis Level 100,
+sonst 9). Abschlusslevel (alle 20) sind sehr schwer plus eine Falle mehr; sie nehmen
+die neueste und die häufigsten Mechaniken der Welt (bis 100 zwei, bis 500 drei, danach
+vier). Die Grundkurve steigt weiter mit dem Kapitel (ab 1001 alle 100 Level eine Stufe).
+
+Schafft der Generator ein Level nicht, nimmt `relaxPlan` Stufe 1–3 (ab Level 11 erlaubt;
+Stufe 3 behält nur die ersten zwei Mechaniken).
+
+**Nach der Erzeugung umsortiert (`tools/reorder.py`):** Weil der Plan nur Mindestwerte
+setzt und schwere Level öfter gelockert werden müssen, waren erzeugte normale Level oft
+schwerer als die schweren. Darum wird je Zehnerblock nach **gemessener** Schwierigkeit
+sortiert (Fallen × 10 + LKWs − Gewinnquote des simulierten Spielers × 20): das schwerste
+Level auf Platz 10, das zweitschwerste auf Platz 6, die übrigen behalten ihre Reihenfolge.
+Fest bleiben die Typ-Level und das Einführungslevel einer neuen Mechanik.
+Ergebnis: Vorher 364 Auffälligkeiten, danach 4 Grenzfälle (fast gleich schwer).
+
+**Unbeaufsichtigt erzeugen:** `tools/levelgen.html?auto=1&w=3` (z. B. in
+Headless-Chrome mit niedriger Priorität) erzeugt alle Level, sichert den Fortschritt
+laufend in `js/data/genprogress.js` (nicht im Repo) und setzt nach einem Abbruch dort
+wieder an. Durchgang 2 wiederholt Fehlschläge mit 1200 Versuchen und `relaxPlan` bis
+Stufe 3, danach wird `levels.js` gespeichert.
+
+Ergebnis v1.1.0: Alle 2000 Level erzeugt (3 Worker, gut 3 Stunden), alle Lösungen
+spielen fehlerfrei nach. Jedes Einführungslevel enthält seine Mechanik. Danach kommt jede
+Mechanik regelmäßig wieder (höchstens 47 Level Pause, meist unter 35; z. B. Tor 498×,
+Plane 329×, Frischware 73× in 100 Leveln). 1831 der 1900 Level ab 101 haben mindestens
+zwei Mechaniken.
+
+### Die 100 Welten
 
 | Welt | Level | Name | Optik |
 |---|---|---|---|
@@ -128,14 +212,79 @@ Lösbarkeit selbst prüft der Solver wie immer zugbasiert.
 | 48 | 941–960 | Frostneon | Neon, Winter, Nacht |
 | 49 | 961–980 | Dschungelwerk | Fabrik, Dschungel, Tag |
 | 50 | 981–1000 | Kronjuwelen | Gold, Kirschblüte, Nacht |
+| 51 | 1001–1020 | Lavendelfelder | Stadt, Lavendel, Tag |
+| 52 | 1021–1040 | Vulkanhafen | Hafen, Vulkan, Abend |
+| 53 | 1041–1060 | Marsdepot | Wüste, Mars, Tag |
+| 54 | 1061–1080 | Zuckerwattenstadt | Stadt, Zuckerwatte, Tag |
+| 55 | 1081–1100 | Tundrastation | Schnee, Tundra, Tag |
+| 56 | 1101–1120 | Riffhafen | Tropen, Riff, Tag |
+| 57 | 1121–1140 | Erntehof | Wald, Ernte, Tag |
+| 58 | 1141–1160 | Mondbasis | Flughafen, Mond, Nacht |
+| 59 | 1161–1180 | Lavaschmiede | Fabrik, Vulkan, Nacht |
+| 60 | 1181–1200 | Neonmarkt | Neon, Zuckerwatte, Abend |
+| 61 | 1201–1220 | Frühlingswiese | Stadt, Frühling, Tag |
+| 62 | 1221–1240 | Wüstenrose | Wüste, Lavendel, Abend |
+| 63 | 1241–1260 | Nordlichtfjord | Hafen, Tundra, Nacht |
+| 64 | 1261–1280 | Goldene Ernte | Gold, Ernte, Tag |
+| 65 | 1281–1300 | Dschungeltempel | Gold, Dschungel, Abend |
+| 66 | 1301–1320 | Roter Planet | Flughafen, Mars, Abend |
+| 67 | 1321–1340 | Bonbonfabrik | Fabrik, Zuckerwatte, Tag |
+| 68 | 1341–1360 | Mitternachtsriff | Tropen, Riff, Nacht |
+| 69 | 1361–1380 | Lavendelnacht | Wald, Lavendel, Nacht |
+| 70 | 1381–1400 | Kraterlager | Schnee, Mond, Nacht |
+| 71 | 1401–1420 | Blütennacht | Stadt, Kirschblüte, Nacht |
+| 72 | 1421–1440 | Kaktustal | Wüste, Kakteen, Tag |
+| 73 | 1441–1460 | Eisvulkan | Schnee, Vulkan, Abend |
+| 74 | 1461–1480 | Pinienhafen | Hafen, Kiefern, Tag |
+| 75 | 1481–1500 | Erntemond | Wald, Ernte, Nacht |
+| 76 | 1501–1520 | Arkadenhalle | Neon, Frühling, Tag |
+| 77 | 1521–1540 | Sternwarte | Flughafen, Tundra, Nacht |
+| 78 | 1541–1560 | Kupferwerk | Fabrik, Mars, Abend |
+| 79 | 1561–1580 | Palmenlagune | Tropen, Oase, Abend |
+| 80 | 1581–1600 | Diamantmine | Gold, Mond, Nacht |
+| 81 | 1601–1620 | Blütenhafen | Hafen, Kirschblüte, Abend |
+| 82 | 1621–1640 | Dünenmeer | Wüste, Mars, Nacht |
+| 83 | 1641–1660 | Raureifwald | Wald, Winter, Abend |
+| 84 | 1661–1680 | Bonbonnacht | Neon, Zuckerwatte, Nacht |
+| 85 | 1681–1700 | Tropensturm | Tropen, Dschungel, Abend |
+| 86 | 1701–1720 | Mooswerk | Fabrik, Tundra, Tag |
+| 87 | 1721–1740 | Lavendelterminal | Flughafen, Lavendel, Tag |
+| 88 | 1741–1760 | Glutwüste | Wüste, Vulkan, Abend |
+| 89 | 1761–1780 | Frostschatz | Gold, Winter, Tag |
+| 90 | 1781–1800 | Mondstadt | Stadt, Mond, Nacht |
+| 91 | 1801–1820 | Korallengarten | Tropen, Frühling, Tag |
+| 92 | 1821–1840 | Herbsthafen | Hafen, Herbst, Tag |
+| 93 | 1841–1860 | Polarnacht | Schnee, Winter, Nacht |
+| 94 | 1861–1880 | Kaktusneon | Neon, Kakteen, Abend |
+| 95 | 1881–1900 | Erntefest | Stadt, Ernte, Abend |
+| 96 | 1901–1920 | Vulkaninsel | Tropen, Vulkan, Nacht |
+| 97 | 1921–1940 | Sternenhafen | Flughafen, Zuckerwatte, Nacht |
+| 98 | 1941–1960 | Urwaldlager | Wald, Dschungel, Tag |
+| 99 | 1961–1980 | Marsnacht | Fabrik, Mars, Nacht |
+| 100 | 1981–2000 | Meisterpalast | Gold, Kirschblüte, Abend |
 
 Welten 16–50 (ab v0.8.0) mischen die zehn Grundthemen mit Tageszeit (Tag, Abend,
 Nacht) und einem Extra (`js/render/themes.js`): Kirschblüte (rosa Bäume und Büsche),
 Winter (Schnee auf Boden, Rasen, Bäumen und LKWs), Oase (Palmen und grüner Rasen in
 der Wüste), Kiefern, Kakteen, Dschungel, Herbst. Ihre Banner sind Farbvarianten der
 Banner 1–10 (Extra-Tönung, dann Abend-/Nachtfilter, jedes zweite gespiegelt), erzeugt
-mit Pillow. Die Level-Auswahl zeichnet mit `content-visibility: auto` nur die
-sichtbaren Welten, damit 1000 Knöpfe flüssig scrollen.
+mit Pillow. (Die Level-Auswahl nutzte früher `content-visibility: auto`; seit v0.9.8
+nicht mehr, weil dabei die Sterne oft fehlten.)
+
+Welten 51–100 (ab v1.0.0) genauso, mit neuen Extras: Lavendel, Vulkan (dunkler
+Basaltboden, Lava-Beete), Mars (rostroter Sand), Zuckerwatte (rosa Boden, Mint-Beete),
+Tundra, Riff (türkises Wasser, Korallen-Büsche), Ernte (goldene Felder), Mond (graues
+Geröll) und Frühling. Banner per `tools/tintbanners.py` aus w1–w10 getönt.
+
+**Abschlusslevel (ab v1.0.0):** Das letzte Level jeder Welt (20, 40, … 2000) ist das
+Abschlusslevel – das schwerste der Welt. Es enthält die Mechaniken, die in der Welt
+vorkamen (die häufigsten zuerst; bis Level 300 höchstens drei, danach vier), mindestens
+so viele Fallen und LKWs wie das schwerste andere Level der Welt und eine Falle mehr
+(ab Level 101). Erst wer es schafft, kommt in die nächste Welt (das galt durch den
+linearen Fortschritt schon, jetzt ist es sichtbar): goldener Knoten mit Zielflagge auf
+der Levelkarte, Banner „🏁 Abschlusslevel“, beim ersten Mal ein Erklärfenster (Level 20),
+gesperrte Welten sind grau mit „🔒 Schaffe das Abschlusslevel von Welt N“.
+Die 50 Abschlusslevel der Welten 1–50 wurden dafür neu erzeugt.
 
 Ab v0.7.0 sind die Level ab 11 schwerer: mehr LKWs, der simulierte Spieler darf
 seltener gewinnen (Boss-Level höchstens 7 %), und Level 4 und 8 jedes Zehner-Abschnitts
@@ -264,6 +413,48 @@ Prüfung: Alle 1000 Level spielen ihre Lösung fehlerfrei nach. Stau-Dauertest
 (`tools/traffictest.js`, Konvoi braucht dort wie im Spiel zwei sichtbar freie Buchten):
 Hochformat 54/54 gewonnen, Querformat 6/6, Zufallszüge 24 Partien ohne Stillstand.
 
+### Abschnitte 101–200 (ab v1.0.0, Level 1001–2000)
+
+Fünf neue Mechaniken, zwei neue Level-Typen, 1000 neue Level. Alle neuen Mechaniken
+werden wie Eilauftrag und Kühl-LKW **nach** der Referenz-Partie anhand der Lösung
+gesetzt und danach mit der echten Spiellogik nachgespielt – jedes Level bleibt
+garantiert lösbar.
+
+| Mechanik | Erklärung | Erstes Level |
+|---|---|---|
+| Chamäleon-LKW | Wechselt mit jedem Zug zwischen zwei Farben (Plakette: halb aktuelle, halb nächste Farbe, Kreispfeile). Fährt er los, behält er die Farbe, die er gerade hat. Der Takt passt so, dass er in der Lösung die richtige Farbe hat; fährt man im falschen Moment los, braucht er Paletten, die anderen fehlen. Leveldaten `m` (zweite Farbe), `mp` (Takt). | 1001 |
+| Pause | Der Fahrer trinkt Kaffee (lila Plakette mit Tasse und Zahl): Der LKW darf erst ab Zug `w` losfahren, „Fahrer macht Pause – noch N Züge“. `w` liegt bis zu 2 Züge vor seinem Zug in der Lösung. | 1021 |
+| Kehrmaschine | Orange Kehrmaschine mit drehenden Bürsten fährt auf einer gelb gestrichelten Spur (2–3 freie Felder) mit jedem Zug ein Feld weiter, hin und zurück. Das Feld, auf dem sie steht, ist gesperrt. Kein LKW muss über zwei Felder ihrer Spur (sonst wäre er immer blockiert). `sweepers: [{ path, p }]`. | 1041 |
+| Baustelle | Gegenteil der Schranke: 1–2 Felder sind frei (orange gestrichelt, Hütchen, Countdown), ab Zug `n` gesperrt (gelb-schwarze Platte mit Hütchen). Sie liegt dort, wo mehrere LKWs drüber müssen; `n` = Zug nach dem letzten dieser LKWs in der Lösung (manchmal einer später). `zones: [{ cells, n }]`. | 1061 |
+| Tankwagen | Silberner LKW (Farbe 9) mit Tropfen-Plakette: holt keine Paletten, sondern belegt nach dem Losfahren `u` Züge lang eine Rampe und fährt dann ab (Countdown statt Füllanzeige). Entsteht aus einem kleinen LKW der Lösung, dessen Paletten aus der Schlange entfernt werden; `u` = so lange, wie er dort in der Lösung stand. | 1081 |
+
+Drehscheiben dürfen sich nie auf Kehrmaschinen-Spuren oder Baustellen drehen.
+Der Solver-Schlüssel enthält Takt (Chamäleons), Kehrmaschinen-Position,
+Baustellen-Zustand, restliche Pausen und Pumpzeiten.
+
+**Neue Level-Typen** (an Platz 7 jedes Abschnitts)
+
+| Typ | Wo | Regel |
+|---|---|---|
+| Nachtschicht | Level 7 jedes geraden Abschnitts (erstmals 1007) | Szene immer bei Nacht; jeder anfangs blockierte LKW ist abgedeckt (Plane) – Farben erst sichtbar, wenn der Weg frei ist. |
+| Präzision | Level 7 jedes ungeraden Abschnitts (erstmals 1017) | Höchstens 3 Fehltipps (LKW antippen, der nicht losfahren kann: blockiert, Schloss, rote Ampel, Pause). Zähler mit Zielscheibe oben; der 4. Fehltipp verliert das Level (kein Weiterspielen). Dafür eine Falle weniger. Nicht im Duell/Koop/Tageslevel. |
+
+Zeitlevel, Enger Hof und Großlieferung bleiben an ihren Plätzen.
+
+Aufbau: Abschnitte 101–110 stellen die neuen Mechaniken vor (je zwei: erst mit
+Planen, dann mit einer älteren). Danach mischt jeder Abschnitt eine neue Mechanik
+mit einer beliebigen der 12 älteren, jeder vierte zwei neue. Level 6 und 9 jedes
+Abschnitts und das Boss-Level bekommen eine dritte Mechanik dazu.
+
+Schwierigkeit: Start auf der Stufe von 601–1000, dann **alle 100 Level eine Stufe
+schwerer** (Stufe h = 0…9): der simulierte Spieler darf um je 5 % seltener gewinnen,
+alle 200 Level ein LKW mehr Mindestzahl, Stau je Stufe etwas dichter, ab Stufe 3 und 7
+je eine Falle mehr (bis 8), ab Stufe 5 kleinere Paletten-Pakete. `relaxPlan` hat ab
+Level 1001 eine dritte Stufe (etwas weniger dicht).
+
+Erklärfenster: 1001 Chamäleon, 1007 Nachtschicht, 1017 Präzision, 1021 Pause,
+1041 Kehrmaschine, 1061 Baustelle, 1081 Tankwagen.
+
 ## 6. Bonus-Items
 
 Es gibt genau 4 Boni. Jeder wird zu Beginn des Freischalt-Levels mit einem
@@ -272,23 +463,27 @@ mit Münzen kaufen.
 
 | Bonus | Wirkung | Freigeschaltet | Preis |
 |---|---|---|---|
-| Extra-Rampe | +1 Rampe für den Rest des Levels (max. 1× pro Level) | Level 10 | 250 |
-| Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 300 |
-| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen) | Level 30 | 350 |
-| Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 400 |
+| Extra-Rampe | +1 Rampe für den Rest des Levels (max. 1× pro Level) | Level 10 | 900 |
+| Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 400 |
+| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen). **Ab v1.0.0** stellt der Kran nur noch den gewählten LKW an die Rampe: Die anderen geparkten LKWs werden nicht mehr mit vorgezogenen Paletten aufgefüllt. Die Schlange bleibt unverändert; nur wenn das Level laut Solver sonst unlösbar würde, rücken die Paletten des Kran-LKWs nach vorne. | Level 30 | 550 |
+| Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 700 |
 
-Ab v0.7.2 steigen die Preise mit der Stärke des Bonus (vorher war Umsortieren mit 200 billiger als die Extra-Rampe).
+Ab v0.7.2 steigen die Preise mit der Stärke des Bonus. Ab v1.0.0 deutlich teurer
+(vorher 250/300/350/400) und nach Stärke sortiert: Umsortieren (Zufall, schwächster) 400 <
+Kran 550 < Gabelstapler 700 < Extra-Rampe 900 (hilft den ganzen Rest des Levels; dasselbe
+kostet „Weiterspielen“ nach einer Niederlage).
 
 ## 7. Wirtschaft
 
-- Pro geschafftem Level: **30 Münzen**, **+10** wenn es beim ersten Versuch
-  klappt (ab v0.7.3; vorher 50/+25 – man verdiente zu schnell zu viel).
-- Bereits geschaffte Level nochmal spielen: 5 Münzen (vorher 10).
-- **+1 Münze pro Kombo** (ab v0.7.3): jedes Mal, wenn ein LKW innerhalb von 3,6 s
+- Pro geschafftem Level: **20 Münzen**, **+5** wenn es beim ersten Versuch
+  klappt (ab v1.0.0; vorher 30/+10, davor 50/+25 – man verdiente zu schnell zu viel
+  und konnte trotz vieler Boni nie ins Minus kommen).
+- Bereits geschaffte Level nochmal spielen: 2 Münzen (vorher 5, davor 10).
+- **+1 Münze pro Kombo** (ab v0.7.3; ab v1.0.0 höchstens 5 pro Level): jedes Mal, wenn ein LKW innerhalb von 3,6 s
   (ab v0.9.0; vorher 2,6 s – höhere Kombos waren kaum zu schaffen)
   nach dem vorigen voll wird („Kombo x2“, „x3“ …). Steht als „+N Kombo“ im
   Sieg-Fenster; wird nicht mit dem Schwierigkeits-Faktor multipliziert.
-- Ein Bonus kostet also etwa 6–12 Level Spielzeit.
+- Ein Bonus kostet also etwa 15–40 Level Spielzeit (ab v1.0.0; vorher 6–12).
 - **Sterne** pro Level (ab v0.9.0 nach **Zeit**; vorher nach Bonus-Einsatz und
   Neustarts – die Zugzahl ist immer gleich, sie taugt nicht): Die Uhr läuft ab dem
   ersten Zug, Pause/Fenster/Hintergrund zählen nicht. Richtzeit aus der Palettenzahl

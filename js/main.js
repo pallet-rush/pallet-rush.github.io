@@ -17,17 +17,28 @@ import { startMenuLife } from './menu-life.js';
 
 // Bonus-Items: Freischalt-Level und Münzpreis (siehe DESIGN.md).
 export const BOOSTERS = [
-  { key: 'ramp', unlock: 10, price: 250 },
-  { key: 'shuffle', unlock: 20, price: 300 },
-  { key: 'crane', unlock: 30, price: 350 },
-  { key: 'forklift', unlock: 40, price: 400 },
+  // Preise ab v1.0.0 deutlich höher und nach Stärke gestaffelt (vorher 250/300/350/400):
+  // Umsortieren (Zufall) < Kran < Gabelstapler < Extra-Rampe (hilft den ganzen Rest des Levels)
+  { key: 'ramp', unlock: 10, price: 900 },
+  { key: 'shuffle', unlock: 20, price: 400 },
+  { key: 'crane', unlock: 30, price: 550 },
+  { key: 'forklift', unlock: 40, price: 700 },
 ];
 // Erstes Level jeder neuen Mechanik
-const MECH_INTRO = { 11: 'hidden', 21: 'gate', 31: 'barrier', 41: 'rush', 51: 'trailer', 61: 'chain', 71: 'covered', 81: 'turntable', 91: 'master',
-  301: 'special', 321: 'cool', 341: 'light', 361: 'convoy', 303: 'timer', 313: 'narrow', 315: 'bulk' };
+// Ab v1.1.0 neuer Zeitplan (wie js/data/levelplan.js): bis Level 100 alle 20 Level eine neue
+// Mechanik, bis 500 alle 50, danach alle 100. Level-Typen und Abschlusslevel extra.
+const MECH_INTRO = {
+  21: 'hidden', 41: 'gate', 61: 'barrier', 81: 'rush',
+  101: 'trailer', 151: 'chain', 201: 'covered', 251: 'turntable', 301: 'special', 351: 'cool', 401: 'light', 451: 'convoy',
+  501: 'chameleon', 601: 'pause', 701: 'sweeper', 801: 'zone', 901: 'tanker',
+  1001: 'cold', 1101: 'door', 1201: 'customs', 1301: 'maint', 1401: 'flip', 1501: 'paint', 1601: 'rampcolor', 1701: 'tow', 1801: 'wide', 1901: 'fresh',
+  20: 'final', 123: 'timer', 173: 'narrow', 225: 'bulk', 327: 'night', 437: 'precise',
+};
 // ab v0.7.3 weniger (vorher 50/25/10), dafür +1 Münze pro Kombo
-const REWARD = { win: 30, firstTry: 10, replay: 5 };
+// ab v1.0.0 nochmals weniger (vorher 30/10/5, Kombo-Münzen unbegrenzt)
+const REWARD = { win: 20, firstTry: 5, replay: 2 };
 const COMBO_COIN = 1;
+const COMBO_COIN_MAX = 5; // höchstens so viele Kombo-Münzen pro Level
 // Schwierigkeit: folgt dem Levelplan (js/data/levelplan.js): Das 10. Level jeder Welt
 // ist ein Boss-Level (am wenigsten Spielraum), das 6. ist knackig. Schwere Level geben mehr Münzen.
 const DIFF_MULT = { normal: 1, hard: 1.5, vhard: 2 };
@@ -219,6 +230,7 @@ function startLevel(n, lvObj = null) {
   $('#hud-duel').classList.toggle('hidden', !duel);
   if (duel && !(duel.live && duel.t0)) resetDuelClock();
   setupLevelTimer();
+  setupMiss();
   setHudLevel();
   updateHudStars();
   updateCoins();
@@ -278,7 +290,7 @@ function showBanner(n) {
   const d = difficulty(n);
   const el = $('#level-banner');
   el.className = 'level-banner ' + d;
-  const ty = LEVELS[n - 1]?.type;
+  const ty = dailyRun ? LEVELS[n - 1]?.type : (LEVELS[n - 1]?.type || (n % WORLD_SIZE === 0 ? 'final' : null));
   const tag = ty ? `<span class="lb-type ${ty}">${t('type_' + ty)}</span>` : '';
   el.innerHTML = `<div class="lb-inner"><b>${dailyRun ? t('dailyLvTitle') : `${t('level')} ${n}`}</b>${tag}${d === 'normal' ? '' : `<span class="lb-diff">${t(d)}</span>${dailyRun ? `<small><span class="ticket"></span>+1 ${t('ticketWord')}</small>` : `<small>${t('hardBonus')} <span class="coin small"></span>×${DIFF_MULT[d]}</small>`}`}</div>`;
   clearTimeout(bannerTimer);
@@ -408,12 +420,54 @@ function tapFeedback(id, res) {
   } else if (res.reason === 'noRamp' || res.reason === 'noRamp2') {
     view.nudge(id, -1);
     sfx.noRamp();
-    toast(t(res.reason));
+    toast(t(res.wide && res.reason === 'noRamp2' ? 'noRampWide' : res.reason));
   } else if (res.reason === 'red') {
     view.nudge(res.id ?? id, -1);
     sfx.blocked();
     toast(t('redLight'));
+  } else if (res.reason === 'pause') {
+    view.nudge(id, -1);
+    sfx.blocked();
+    toast(fill(t('pauseLeft'), { n: res.left }));
+  } else if (res.reason === 'broken') {
+    view.nudge(id, res.tow ?? -1);
+    sfx.blocked();
+    toast(t('brokenTruck'));
+  } else if (res.reason === 'rampColor') {
+    view.nudge(id, -1);
+    sfx.noRamp();
+    toast(t('rampColor'));
   }
+  missTap(res.reason);
+}
+
+// ---------- Präzision (Level-Typ „precise“, ab v1.0.0) ----------
+// Höchstens 3 Fehltipps (LKW kann nicht losfahren); der vierte kostet das Level.
+const MISS_MAX = 3;
+let lvMiss = null;
+function setupMiss() {
+  lvMiss = null;
+  $('#hud-duel').classList.remove('miss-mode', 'miss-low');
+  if (duel || coop || LEVELS[levelNo - 1]?.type !== 'precise' || dailyRun) return;
+  lvMiss = { left: MISS_MAX };
+  const hd = $('#hud-duel');
+  hd.classList.remove('hidden', 'running', 'behind');
+  hd.classList.add('miss-mode');
+  $('#hud-time').textContent = String(lvMiss.left);
+}
+function missTap(reason) {
+  if (!lvMiss || !game || game.status !== 'playing') return;
+  if (reason !== 'blocked' && reason !== 'locked' && reason !== 'red' && reason !== 'pause' && reason !== 'broken') return;
+  lvMiss.left--;
+  const hd = $('#hud-duel');
+  hd.classList.toggle('miss-low', lvMiss.left <= 1);
+  hd.classList.remove('bump'); void hd.offsetWidth; hd.classList.add('bump');
+  $('#hud-time').textContent = String(Math.max(0, lvMiss.left));
+  vibrate(30);
+  if (lvMiss.left < 0) {
+    game.status = 'lost';
+    handleLost('miss');
+  } else toast(fill(t('missLeft'), { n: lvMiss.left }));
 }
 
 // Tutorial-Hand in den ersten Leveln: zeigt auf den nächsten LKW der Referenzlösung
@@ -461,7 +515,7 @@ function handleWon() {
   const firstWin = !rec.won;
   const firstTry = firstWin && rec.fails === 0;
   const diff = difficulty(levelNo);
-  const combos = view.comboCount || 0;
+  const combos = Math.min(COMBO_COIN_MAX, view.comboCount || 0);
   const reward = Math.round((firstWin ? REWARD.win + (firstTry ? REWARD.firstTry : 0) : REWARD.replay) * DIFF_MULT[diff]) + combos * COMBO_COIN;
   const coinsBefore = save.coins;
   rec.won = true;
@@ -537,10 +591,10 @@ function handleLost(reason) {
   sfx.lose();
   vibrate(60);
   stopLevelTimer();
-  const text = reason === 'rush' ? t('lostRush') : reason === 'stuck' ? t('lostStuck') : reason === 'cool' ? t('lostCool') : reason === 'time' ? t('lostTime') : t('lostText');
+  const text = reason === 'rush' ? t('lostRush') : reason === 'stuck' ? t('lostStuck') : reason === 'cool' ? t('lostCool') : reason === 'fresh' ? t('lostFresh') : reason === 'time' ? t('lostTime') : reason === 'miss' ? t('lostMiss') : t('lostText');
   // Weiterspielen mit Extra-Rampe: nur wenn alle Rampen voll waren und die Extra-Rampe noch frei ist
   const actions = [];
-  const canContinue = reason !== 'rush' && reason !== 'stuck' && reason !== 'cool' && reason !== 'time' && !game.extraUsed;
+  const canContinue = reason !== 'rush' && reason !== 'stuck' && reason !== 'cool' && reason !== 'fresh' && reason !== 'time' && reason !== 'miss' && !game.extraUsed;
   if (canContinue) {
     const def = BOOSTERS[0];
     const st = save.boosters.ramp;
@@ -556,7 +610,7 @@ function handleLost(reason) {
   actions.push({ label: t('restart'), cls: canContinue ? '' : 'primary', fn: replayLevel });
   actions.push({ label: t('menu'), cls: 'quiet', fn: showMenu });
   showDialog({
-    title: canContinue ? t('continueTitle') : reason === 'rush' || reason === 'time' ? t('lostRushTitle') : reason === 'cool' ? t('lostCoolTitle') : t('lost'),
+    title: canContinue ? t('continueTitle') : reason === 'rush' || reason === 'time' ? t('lostRushTitle') : reason === 'cool' ? t('lostCoolTitle') : reason === 'fresh' ? t('lostFreshTitle') : reason === 'miss' ? t('lostMissTitle') : t('lost'),
     cls: 'lose',
     html: `<img class="result-art lose" src="assets/lose.png" alt=""><p>${text}</p>${canContinue ? `<p class="cont-text">${t('continueText')}</p>` : ''}`,
     actions,
@@ -694,7 +748,9 @@ function useCrane(id) {
 // Welche Paletten bekommt der Kran-LKW (vorderste oder hinterste seiner Farbe)?
 // Die erste Variante, nach der das Level laut Solver lösbar bleibt (ab v0.8.1).
 function cranePick(id) {
-  for (const pick of ['front', 'back']) {
+  // ab v1.0.0 zuerst ohne Umsortieren: Der Kran stellt nur den einen LKW an die Rampe.
+  // Nur wenn das Level dadurch unlösbar würde, rücken seine Paletten nach vorne.
+  for (const pick of ['none', 'front', 'back']) {
     const c = game.clone();
     if (!c.useCrane(id, pick)) return 'front';
     if (c.status === 'won') return pick;
@@ -702,7 +758,7 @@ function cranePick(id) {
     const r = solve(c, { maxNodes: 5000, fromGame: true });
     if (r.solvable || r.limit) return pick;
   }
-  return 'front';
+  return 'none';
 }
 
 function useForklift(r) {
@@ -893,7 +949,9 @@ function showLevels() {
         else { const side = a.c === MAP_COLS - 1 ? 1 : -1; dDone += ` C${a.x + side * 13} ${a.y} ${b.x + side * 13} ${b.y} ${b.x} ${b.y}`; }
       }
     }
-    html += `<section class="wmap" style="--wb:url('../assets/worlds/w${w + 1}.webp')"><div class="world-banner"><div class="wb-text"><small>${t('world')} ${w + 1}</small><b>${t('wname' + (w + 1))}</b></div><div class="wb-stars"><span class="star on"></span>${got}/${cnt * 3}</div></div>`
+    // Gesperrte Welt (ab v1.0.0): erst das Abschlusslevel der vorigen Welt schaffen
+    const locked = !DEV && w > 0 && first > save.maxLevel;
+    html += `<section class="wmap${locked ? ' locked' : ''}" style="--wb:url('../assets/worlds/w${w + 1}.webp')"><div class="world-banner"><div class="wb-text"><small>${t('world')} ${w + 1}</small><b>${t('wname' + (w + 1))}</b></div><div class="wb-stars"><span class="star on"></span>${got}/${cnt * 3}</div>${locked ? `<div class="wb-lock">${fill(t('worldLock'), { n: w })}</div>` : ''}</div>`
       + `<div class="wmap-path level-grid" style="height:${H}px"><svg class="wmap-road" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="r-edge" d="${d}"/><path class="r-base" d="${d}"/>${dDone ? `<path class="r-done" d="${dDone}"/>` : ''}<path class="r-dash" d="${d}"/></svg>`;
     for (let k = 0; k < cnt; k++) {
       const i = first + k;
@@ -903,9 +961,10 @@ function showLevels() {
       const dif = difficulty(i);
       const cls = (rec?.won ? 'won' : i === save.level ? 'current' : '') + (dif !== 'normal' ? ' ' + dif : '');
       const st = rec?.won ? `<span class="mini-stars">${[1, 2, 3].map((q) => `<i class="${q <= (rec.stars || 1) ? 'on' : ''}"></i>`).join('')}</span>` : '';
-      const badge = dif !== 'normal' ? `<span class="lv-diff" title="${t(dif)}"></span>` : '';
+      const fin = i % WORLD_SIZE === 0;
+      const badge = fin ? `<span class="lv-final" title="${t('type_final')}"></span>` : dif !== 'normal' ? `<span class="lv-diff" title="${t(dif)}"></span>` : '';
       const here = i === Math.min(save.level, LEVELS.length) ? '<span class="wmap-here" aria-hidden="true"></span>' : '';
-      html += `<button data-l="${i}" class="wnode ${cls.trim()}" style="left:${p.x}%;top:${p.y}px" ${open ? '' : 'disabled'} aria-label="${t('level')} ${i}${dif !== 'normal' ? ' – ' + t(dif) : ''}">${i}${badge}${st}${here}</button>`;
+      html += `<button data-l="${i}" class="wnode ${cls.trim()}${fin ? ' final' : ''}" style="left:${p.x}%;top:${p.y}px" ${open ? '' : 'disabled'} aria-label="${t('level')} ${i}${dif !== 'normal' ? ' – ' + t(dif) : ''}">${i}${badge}${st}${here}</button>`;
     }
     html += '</div></section>';
   }
@@ -1026,7 +1085,9 @@ function noteWinStats() {
 // Öffnen am Tag festgehalten. Der erste Sieg am Tag bringt 1 Ticket und Münzen.
 const DAILY_LV_FROM = 21;
 const DAILY_LV_COINS = 50;
-const MECHS = ['hidden', 'gate', 'barrier', 'rush', 'trailer', 'chain', 'covered', 'turntable', 'special', 'light', 'convoy', 'cool'];
+const MECHS = ['hidden', 'gate', 'barrier', 'rush', 'trailer', 'chain', 'covered', 'turntable', 'special', 'light', 'convoy', 'cool',
+  'chameleon', 'pause', 'sweeper', 'zone', 'tanker',
+  'cold', 'door', 'customs', 'maint', 'flip', 'paint', 'rampcolor', 'tow', 'wide', 'fresh'];
 function strHash(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -1316,6 +1377,8 @@ async function showSaveIO(back) {
 const MECH_TRUCK = {
   hidden: (x) => x.h, rush: (x) => x.r, trailer: (x) => x.s === 'T', chain: (x) => x.k !== undefined,
   turntable: (x) => x.tt, special: (x) => x.s === 'X', convoy: (x) => x.v !== undefined, cool: (x) => x.f,
+  chameleon: (x) => x.m !== undefined, pause: (x) => x.w, tanker: (x) => x.u,
+  cold: (x) => x.g, customs: (x) => x.i, flip: (x) => x.pv, tow: (x) => x.bt !== undefined, wide: (x) => x.o,
 };
 function mechSpot(m) {
   if (!game) return null;
@@ -1327,6 +1390,10 @@ function mechSpot(m) {
   if (m === 'gate' && game.gates?.length) return { gx: game.gates[0].x + 0.5, gy: game.gates[0].y + 0.5 };
   if (m === 'light' && game.lights?.length) return { gx: game.lights[0].x + 0.5, gy: game.lights[0].y + 0.5 };
   if (m === 'barrier' && game.barriers?.length) { const [x, y] = game.barriers[0].cells[0]; return { gx: x + 0.5, gy: y + 0.5 }; }
+  if (m === 'sweeper' && game.sweepers?.length) { const [x, y] = game.sweepers[0].path[game.sweeperAt(0)]; return { gx: x + 0.5, gy: y + 0.5 }; }
+  if (m === 'zone' && game.zones?.length) { const [x, y] = game.zones[0].cells[0]; return { gx: x + 0.5, gy: y + 0.5 }; }
+  if (m === 'door' && game.doors?.length) return { gx: game.doors[0].x + 0.5, gy: game.doors[0].y + 0.5 };
+  if (m === 'paint' && game.paints?.length) return { gx: game.paints[0].x + 0.5, gy: game.paints[0].y + 0.5 };
   return null;
 }
 

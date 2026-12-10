@@ -7,8 +7,8 @@ onmessage = (e) => {
   const t0 = performance.now();
   const opt = maxTries ? { maxTries } : undefined;
   let res = findLevel(LEVEL_PLAN[i], (i + 1) * 1000, opt);
-  // Ab Level 301: klappt es nicht, automatisch etwas leichter versuchen (keine Lücken)
-  for (let st = 1; !res && i >= 300 && st <= (e.data.maxStage || 2); st++) {
+  // Ab Level 11 (v1.1.0): klappt es nicht, automatisch etwas leichter versuchen (keine Lücken)
+  for (let st = 1; !res && i >= 10 && st <= (e.data.maxStage || 3); st++) {
     res = findLevel(relaxPlan(LEVEL_PLAN[i], st), (i + 1) * 1000 + st * 100000, opt);
     if (res) res.stats.relax = st;
   }
