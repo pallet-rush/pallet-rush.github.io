@@ -99,6 +99,11 @@ alle 100 Level. Damit gibt es 27 Mechaniken (Plan: `MECH_SCHEDULE` in
 Level-Typen (erstes Auftreten): Zeitlevel 123, Enger Hof 173, Großlieferung 225,
 Nachtschicht 327, Präzision 437, Abschlusslevel 20.
 
+Erklärfenster erscheinen je Mechanik/Typ nur einmal (`seenTips`). Ab v1.1.2 kommt eine
+noch nicht gesehene Erklärung auch im ersten Level, in dem die Mechanik oder der Typ
+vorkommt – für Spieler, die das Einführungslevel vor dem Update schon geschafft hatten.
+Schon gesehene Erklärungen werden nicht wiederholt (Lexikon zum Nachlesen).
+
 **Die 10 neuen Mechaniken (ab Level 1001):** Alle werden nach der Referenz-Partie
 aus der Lösung gesetzt und mit der echten Spiellogik nachgespielt.
 

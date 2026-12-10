@@ -321,6 +321,17 @@ function showIntros(n) {
   const queue = [];
   const mech = MECH_INTRO[n];
   if (mech && !save.seenTips['m_' + mech]) queue.push({ key: 'm_' + mech, title: t('newMech'), text: t('mech_' + mech), spot: mechSpot(mech) });
+  // Ab v1.1.2: Wer das Einführungslevel übersprungen hat (z. B. weil es vor dem Update schon
+  // geschafft war), bekommt die Erklärung beim ersten Level, in dem die Mechanik vorkommt.
+  const lv = LEVELS[n - 1];
+  if (lv) {
+    const found = MECHS.filter((m) => hasMechanic(lv, m));
+    if (lv.type) found.push(lv.type);
+    for (const m of found) {
+      if (m === mech || mechIntroAt(m) > n || save.seenTips['m_' + m]) continue;
+      queue.push({ key: 'm_' + m, title: t('newMech'), text: t('mech_' + m), spot: mechSpot(m) });
+    }
+  }
   for (const b of BOOSTERS) {
     if (b.unlock === n && !save.seenTips['b_' + b.key]) {
       queue.push({ key: 'b_' + b.key, title: t('boosterNew'), text: `${t('bdesc_' + b.key)}`, extra: `<img class="reward-ico" src="assets/boosters/${b.key}.png" alt=""><div class="reward">${t('booster_' + b.key)} <small>${t('boosterFree')}</small></div>` });
