@@ -468,15 +468,20 @@ mit Münzen kaufen.
 
 | Bonus | Wirkung | Freigeschaltet | Preis |
 |---|---|---|---|
-| Extra-Rampe | +1 Rampe für den Rest des Levels (max. 1× pro Level) | Level 10 | 900 |
-| Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 400 |
-| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen). **Ab v1.0.0** stellt der Kran nur noch den gewählten LKW an die Rampe: Die anderen geparkten LKWs werden nicht mehr mit vorgezogenen Paletten aufgefüllt. Die Schlange bleibt unverändert; nur wenn das Level laut Solver sonst unlösbar würde, rücken die Paletten des Kran-LKWs nach vorne. | Level 30 | 550 |
-| Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 700 |
+| Extra-Rampe | +1 Rampe für den Rest des Levels (max. 1× pro Level) | Level 10 | 500 |
+| Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 650 |
+| Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen). **Ab v1.0.0** stellt der Kran nur noch den gewählten LKW an die Rampe: Die anderen geparkten LKWs werden nicht mehr mit vorgezogenen Paletten aufgefüllt. Die Schlange bleibt unverändert; nur wenn das Level laut Solver sonst unlösbar würde, rücken die Paletten des Kran-LKWs nach vorne. | Level 30 | 300 |
+| Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 400 |
 
 Ab v0.7.2 steigen die Preise mit der Stärke des Bonus. Ab v1.0.0 deutlich teurer
 (vorher 250/300/350/400) und nach Stärke sortiert: Umsortieren (Zufall, schwächster) 400 <
 Kran 550 < Gabelstapler 700 < Extra-Rampe 900 (hilft den ganzen Rest des Levels; dasselbe
 kostet „Weiterspielen“ nach einer Niederlage).
+
+**Ab v1.1.3 günstiger**, weil die Level sehr schwer geworden sind: Kran 300 < Gabelstapler
+400 < Extra-Rampe 500 < Umsortieren 650 (in der Praxis der stärkste Joker). Weiterspielen
+kostet weiter so viel wie die Extra-Rampe (500 statt 900), sonst würde niemand die Rampe
+vorher kaufen.
 
 ## 7. Wirtschaft
 
@@ -488,7 +493,9 @@ kostet „Weiterspielen“ nach einer Niederlage).
   (ab v0.9.0; vorher 2,6 s – höhere Kombos waren kaum zu schaffen)
   nach dem vorigen voll wird („Kombo x2“, „x3“ …). Steht als „+N Kombo“ im
   Sieg-Fenster; wird nicht mit dem Schwierigkeits-Faktor multipliziert.
-- Ein Bonus kostet also etwa 15–40 Level Spielzeit (ab v1.0.0; vorher 6–12).
+- Ein Bonus kostet also etwa 11–24 Level Spielzeit (ab v1.1.3; v1.0.0: 15–33, davor 6–12).
+  Wer täglich 10 Level spielt, verdient mit Tagesbonus, Tageslevel und Glücksrad rund
+  450 Münzen am Tag.
 - **Sterne** pro Level (ab v0.9.0 nach **Zeit**; vorher nach Bonus-Einsatz und
   Neustarts – die Zugzahl ist immer gleich, sie taugt nicht): Die Uhr läuft ab dem
   ersten Zug, Pause/Fenster/Hintergrund zählen nicht. Richtzeit aus der Palettenzahl

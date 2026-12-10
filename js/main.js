@@ -17,12 +17,12 @@ import { startMenuLife } from './menu-life.js';
 
 // Bonus-Items: Freischalt-Level und Münzpreis (siehe DESIGN.md).
 export const BOOSTERS = [
-  // Preise ab v1.0.0 deutlich höher und nach Stärke gestaffelt (vorher 250/300/350/400):
-  // Umsortieren (Zufall) < Kran < Gabelstapler < Extra-Rampe (hilft den ganzen Rest des Levels)
-  { key: 'ramp', unlock: 10, price: 900 },
-  { key: 'shuffle', unlock: 20, price: 400 },
-  { key: 'crane', unlock: 30, price: 550 },
-  { key: 'forklift', unlock: 40, price: 700 },
+  // Preise ab v1.1.3 (vorher 900/400/550/700, die Level sind sehr schwer geworden):
+  // Kran < Gabelstapler < Extra-Rampe < Umsortieren (der stärkste Joker)
+  { key: 'ramp', unlock: 10, price: 500 },
+  { key: 'shuffle', unlock: 20, price: 650 },
+  { key: 'crane', unlock: 30, price: 300 },
+  { key: 'forklift', unlock: 40, price: 400 },
 ];
 // Erstes Level jeder neuen Mechanik
 // Ab v1.1.0 neuer Zeitplan (wie js/data/levelplan.js): bis Level 100 alle 20 Level eine neue
