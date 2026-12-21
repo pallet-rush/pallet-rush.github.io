@@ -23,6 +23,8 @@ export const BOOSTERS = [
   { key: 'shuffle', unlock: 20, price: 650 },
   { key: 'crane', unlock: 30, price: 300 },
   { key: 'forklift', unlock: 40, price: 400 },
+  // Ab v1.1.5: letzten Zug zurücknehmen (billigster Joker)
+  { key: 'undo', unlock: 5, price: 250 },
 ];
 // Erstes Level jeder neuen Mechanik
 // Ab v1.1.0 neuer Zeitplan (wie js/data/levelplan.js): bis Level 100 alle 20 Level eine neue
@@ -163,6 +165,7 @@ let hintShown = false;
 let warnOn = false;
 let pending = false; // Bonus wartet auf Ende der Animationen
 let wonHandled = false; // Sieg schon gemeldet (gegen doppelte Belohnung)
+let undoSnap = null;    // Spielstand vor dem letzten Zug (Joker „1 Zug zurück“)
 let selecting = null; // 'crane' | 'forklift'
 let attempt = 1;      // Versuch im aktuellen Level (für Sterne)
 let usedBoosters = 0; // eingesetzte Boni im aktuellen Versuch (Erfolg „ohne Bonus“)
@@ -223,6 +226,7 @@ function startLevel(n, lvObj = null) {
   playClock = { ms: 0, last: 0, started: false };
   pending = false;
   wonHandled = false;
+  undoSnap = null;
   setSelecting(null);
   $('#menu').classList.add('hidden');
   $('#hud').classList.remove('hidden');
@@ -403,8 +407,10 @@ function handleTap(id) {
     toast(t(two > 1 ? 'noRamp2' : 'noRamp'));
     return;
   }
+  const snap = !coop && !duel ? game.clone() : null;
   const res = game.tap(id);
   if (res.ok) {
+    undoSnap = snap;
     if (duel && !duel.t0) startDuelClock();
     if (lvTimer && !lvTimer.started) lvTimer.started = true;
     if (playClock && !playClock.started) { playClock.started = true; playClock.last = performance.now(); }
@@ -621,7 +627,19 @@ function handleLost(reason) {
       fn: () => continueWithRamp(def, free),
     });
   }
-  actions.push({ label: t('restart'), cls: canContinue ? '' : 'primary', fn: replayLevel });
+  // Ab v1.1.5: letzten Zug zurücknehmen statt neu anfangen (nicht bei abgelaufener Zeit)
+  const canUndo = !!undoSnap && !coop && !duel && reason !== 'time' && !game.level.time && boosterAvailable(BOOSTERS.find((b) => b.key === 'undo'));
+  if (canUndo) {
+    const st = save.boosters.undo;
+    const def = BOOSTERS.find((b) => b.key === 'undo');
+    const free = st.count > 0;
+    actions.push({
+      html: `<span class="cont-ico"><img src="assets/boosters/undo.png" alt=""></span><span class="cont-label">${t('booster_undo')}</span><span class="cont-price">${free ? t('continueFree') : `<span class="coin small"></span>${def.price}`}</span>`,
+      cls: (canContinue ? '' : 'primary ') + 'continue' + (free || save.coins >= def.price ? '' : ' poor'),
+      fn: () => undoAfterLoss(def, free),
+    });
+  }
+  actions.push({ label: t('restart'), cls: canContinue || canUndo ? '' : 'primary', fn: replayLevel });
   actions.push({ label: t('menu'), cls: 'quiet', fn: showMenu });
   showDialog({
     title: canContinue ? t('continueTitle') : reason === 'rush' || reason === 'time' ? t('lostRushTitle') : reason === 'cool' ? t('lostCoolTitle') : reason === 'fresh' ? t('lostFreshTitle') : reason === 'miss' ? t('lostMissTitle') : t('lost'),
@@ -656,6 +674,23 @@ function continueWithRamp(def, free) {
   if (playClock) playClock.last = performance.now();
   const ev = game.useExtraRamp();
   if (ev) consume('ramp', ev);
+}
+
+// Niederlage per „1 Zug zurück“ aufheben (Bonus-Vorrat oder Münzen)
+function undoAfterLoss(def, free) {
+  if (!game || !undoSnap) return;
+  if (!free) {
+    if (save.coins < def.price) { toast(`${t('notEnough')} (${def.price})`); sfx.noRamp(); return; }
+    save.coins -= def.price;
+    save.boosters.undo.count++;
+    updateCoins();
+    sfx.coin();
+  }
+  if (!dailyRun) { const rec = levelRecord(levelNo); rec.fails = Math.max(0, rec.fails - 1); }
+  save.stats.lost = Math.max(0, save.stats.lost - 1);
+  hideModal();
+  if (playClock) playClock.last = performance.now();
+  doUndo();
 }
 
 function restartLevel() {
@@ -722,6 +757,7 @@ function onBooster(def) {
   if (def.key === 'ramp' && game.extraUsed) { toast(t('onlyOnce')); return; }
   if (def.key === 'crane' && (game.freeRampCount() === 0 || !view.canDispatch())) { toast(t('noRamp')); return; }
   if (def.key === 'forklift' && !game.ramps.some((id) => id >= 0)) { toast(t('noDocked')); return; }
+  if (def.key === 'undo' && (coop || !undoSnap)) { toast(t('noUndo')); return; }
   const st = save.boosters[def.key];
   if (st.count > 0) { activate(def); return; }
   if (save.coins < def.price) { toast(`${t('notEnough')} (${def.price})`); sfx.noRamp(); return; }
@@ -737,6 +773,7 @@ function onBooster(def) {
 }
 
 function activate(def) {
+  if (def.key === 'undo') { runWhenIdle(doUndo); return; }
   if (def.key === 'crane') { setSelecting('crane'); toast(t('pickTruck'), 2500); return; }
   if (def.key === 'forklift') {
     const docked = game.ramps.map((id, r) => (id >= 0 ? r : -1)).filter((r) => r >= 0);
@@ -793,6 +830,8 @@ function runWhenIdle(fn) {
 }
 
 function consume(key, ev) {
+  // Nach einem anderen Joker lässt sich der Zug davor nicht mehr zurücknehmen
+  if (key !== 'undo') undoSnap = null;
   save.boosters[key].count = Math.max(0, save.boosters[key].count - 1);
   save.stats.boostersUsed++;
   usedBoosters++;
@@ -803,6 +842,20 @@ function consume(key, ev) {
   if (key === 'ramp') measureInsets();
   updateWarn();
   refreshBoosters();
+}
+
+// Joker „1 Zug zurück“ (ab v1.1.5): Spielstand vor dem letzten Zug wiederherstellen,
+// die Anzeige springt ohne Animation dorthin. Nur ein Schritt, danach wieder ab dem nächsten Zug.
+function doUndo() {
+  if (!game || !undoSnap) return;
+  Object.assign(game, undoSnap);
+  undoSnap = null;
+  game.status = 'playing';
+  view.restore(game);
+  measureInsets();
+  consume('undo', []);
+  updateGuide();
+  updateHudStars();
 }
 
 function setSelecting(mode) {

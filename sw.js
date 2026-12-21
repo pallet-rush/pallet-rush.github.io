@@ -49,6 +49,7 @@ const CORE = [
   'assets/boosters/shuffle.png',
   'assets/boosters/crane.png',
   'assets/boosters/forklift.png',
+  'assets/boosters/undo.png',
   ...Array.from({ length: 15 }, (_, i) => `assets/worlds/w${i + 1}.webp`),
 ];
 

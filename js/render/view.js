@@ -463,6 +463,34 @@ export class GameView {
     if (game.startEvents?.length) this.play(game.startEvents.filter((e) => e.type !== 'spawn' && e.type !== 'reveal'));
   }
 
+  // Joker „1 Zug zurück“ (ab v1.1.5): Anzeige ohne Animation auf einen zurückgesetzten
+  // Spielstand bringen. Abgefahrene LKWs sind weg, LKWs an Rampen stehen in ihrer Bucht.
+  restore(game) {
+    const ev = game.startEvents;
+    game.startEvents = null;
+    this.setGame(game, { symbols: this.symbols });
+    game.startEvents = ev;
+    const L = this.L;
+    for (const tv of this.tvs) {
+      const t = tv.t;
+      tv.vis = t.comps.map((c) => c.loaded || 0);
+      if (t.state === GONE) tv.state = 'gone';
+      else if (t.state === RAMP) {
+        const r = Math.min(L.bays.length - 1, Math.max(0, game.ramps.indexOf(t.id)));
+        tv.bay = r;
+        tv.state = 'dock';
+        tv.dockX = L.bays[r];
+        tv.x = tv.dockX;
+        tv.y = L.bayTop + vehicleLength(tv.size, L.cd) / 2 + 3;
+        tv.a = Math.PI / 2;
+        tv.cell = L.cd;
+        tv.dockAt = -1e9;
+        this.bayOcc[r] = tv;
+      }
+    }
+    this.lotDirty = true;
+  }
+
   initTrucks(g) {
     this.tvs = g.trucks.map((t) => {
       const tv = {

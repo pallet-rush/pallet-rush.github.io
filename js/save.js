@@ -23,6 +23,7 @@ export function defaultSave() {
       shuffle: { unlocked: false, count: 0 },
       crane: { unlocked: false, count: 0 },
       forklift: { unlocked: false, count: 0 },
+      undo: { unlocked: false, count: 0 },
     },
     settings: {
       sound: true,

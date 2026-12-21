@@ -462,7 +462,7 @@ Erklärfenster: 1001 Chamäleon, 1007 Nachtschicht, 1017 Präzision, 1021 Pause,
 
 ## 6. Bonus-Items
 
-Es gibt genau 4 Boni. Jeder wird zu Beginn des Freischalt-Levels mit einem
+Es gibt 5 Boni (ab v1.1.5; vorher 4). Jeder wird zu Beginn des Freischalt-Levels mit einem
 kurzen Tutorial vorgestellt, man bekommt 3 Stück gratis. Danach kann man sie
 mit Münzen kaufen.
 
@@ -472,6 +472,7 @@ mit Münzen kaufen.
 | Umsortieren | Holt die Blöcke für die geparkten LKWs aus der ganzen Schlange nach vorne und mischt die nächsten 10 übrigen Blöcke | Level 20 | 650 |
 | Kran | Hebt einen beliebigen LKW aus dem Stau direkt an eine freie Rampe. Ab v0.8.1 rücken seine Paletten in der Schlange nach vorne (direkt hinter die der schon geparkten LKWs, Rest bleibt in Reihenfolge). Vorher stand er oft lange nutzlos an der Rampe, und in ~45 % der Fälle wurde das Level dadurch unlösbar; jetzt bleibt es in ~96 % lösbar (Solver-Test über 430 Kran-Situationen). **Ab v1.0.0** stellt der Kran nur noch den gewählten LKW an die Rampe: Die anderen geparkten LKWs werden nicht mehr mit vorgezogenen Paletten aufgefüllt. Die Schlange bleibt unverändert; nur wenn das Level laut Solver sonst unlösbar würde, rücken die Paletten des Kran-LKWs nach vorne. | Level 30 | 300 |
 | Gabelstapler | Füllt einen geparkten LKW sofort mit passenden Blöcken vom Ende der Schlange | Level 40 | 400 |
+| 1 Zug zurück (ab v1.1.5) | Nimmt den letzten Zug zurück: Das Spiel wird auf den Stand vor dem letzten Tipp gesetzt, die Anzeige springt ohne Animation dorthin (`view.restore`). Nur ein Schritt; nach einem anderen Joker gibt es nichts zurückzunehmen. Auch im Niederlage-Fenster als Knopf (nicht bei abgelaufener Zeit, nicht in Zeit-Leveln, nicht in Duell/Koop); die Niederlage zählt dann nicht. | Level 5 | 250 |
 
 Ab v0.7.2 steigen die Preise mit der Stärke des Bonus. Ab v1.0.0 deutlich teurer
 (vorher 250/300/350/400) und nach Stärke sortiert: Umsortieren (Zufall, schwächster) 400 <
@@ -482,6 +483,9 @@ kostet „Weiterspielen“ nach einer Niederlage).
 400 < Extra-Rampe 500 < Umsortieren 650 (in der Praxis der stärkste Joker). Weiterspielen
 kostet weiter so viel wie die Extra-Rampe (500 statt 900), sonst würde niemand die Rampe
 vorher kaufen.
+
+**Ab v1.1.5** kommt „1 Zug zurück“ als günstigster Joker dazu (250). Wer schon über Level 5
+hinaus ist, bekommt ihn beim nächsten Start mit 3 Stück gratis.
 
 ## 7. Wirtschaft
 
