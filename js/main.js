@@ -145,8 +145,8 @@ setTimeout(refit, 600);
 setTimeout(refit, 2000);
 
 let save = loadSave();
-// Ab v1.1.6 zeigt die Chamäleon-Plakette die Zielfarbe: Erklärung einmal neu zeigen
-if (save.seenTips.m_chameleon && !save.seenTips.cham116) { delete save.seenTips.m_chameleon; save.seenTips.cham116 = true; }
+// Ab v1.1.7 tragen die Paletten für Chamäleons ein Zeichen in der Schlange: Erklärung einmal neu zeigen
+if (save.seenTips.m_chameleon && !save.seenTips.cham117) { delete save.seenTips.m_chameleon; save.seenTips.cham117 = true; }
 setLang(save.settings.lang || detectLang());
 configureAudio(save.settings);
 
@@ -225,6 +225,7 @@ function startLevel(n, lvObj = null) {
   usedBoosters = 0;
   levelNo = n;
   game = new Game(lvObj || LEVELS[n - 1]);
+  markChamPallets(game);
   playClock = { ms: 0, last: 0, started: false };
   pending = false;
   wonHandled = false;
@@ -848,6 +849,22 @@ function consume(key, ev) {
 
 // Joker „1 Zug zurück“ (ab v1.1.5): Spielstand vor dem letzten Zug wiederherstellen,
 // die Anzeige springt ohne Animation dorthin. Nur ein Schritt, danach wieder ab dem nächsten Zug.
+// Ab v1.1.7: Paletten, die laut Lösung in ein Chamäleon geladen werden, bekommen Bit 32.
+// Die Schlange zeigt darauf das Chamäleon-Zeichen. Das Bit wandert beim Umsortieren mit,
+// colorOf() und die Spiellogik ignorieren es (sie rechnen mit code & 15).
+function markChamPallets(g) {
+  if (!g.trucks.some((t) => t.cham >= 0) || !g.level.sol) return;
+  const sim = new Game(g.level);
+  const marks = [];
+  for (const id of g.level.sol) {
+    const r = sim.tap(id);
+    if (!r.ok) return;
+    for (const e of r.events) if (e.type === 'load' && sim.trucks[e.id]?.cham >= 0) marks.push(e.q);
+  }
+  g.supply = g.supply.slice();
+  for (const q of marks) g.supply[q] |= 32;
+}
+
 function doUndo() {
   if (!game || !undoSnap) return;
   Object.assign(game, undoSnap);

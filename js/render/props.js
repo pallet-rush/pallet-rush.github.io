@@ -3461,17 +3461,8 @@ export function drawConvoyLink(ctx, ax, ay, bx, by, w = 6, t = 0) {
 
 // Chamäleon-Plakette: Kreis halb in der aktuellen, halb in der nächsten Farbe,
 // dazu zwei Pfeile im Kreis (Farbe wechselt mit jedem Zug).
-// Ab v1.1.6 zusätzlich die Zielfarbe (hexGoal): kleiner Punkt mit Haken oben rechts. Nur mit
-// dieser Farbe passen die Paletten in der Schlange – so ist es Planung statt Glück.
-// Hat der LKW gerade die Zielfarbe (ready), leuchtet ein Ring um die Plakette.
-export function drawChamBadge(ctx, x, y, r, hexNow, hexNext, t = 0, hexGoal = null, ready = false) {
+export function drawChamBadge(ctx, x, y, r, hexNow, hexNext, t = 0) {
   ctx.save();
-  if (hexGoal && ready) {
-    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t / 180);
-    circle(ctx, x, y, r * 1.55, '#ffffff');
-    circle(ctx, x, y, r * 1.4, hexGoal);
-    ctx.globalAlpha = 1;
-  }
   circle(ctx, x + r * 0.08, y + r * 0.18, r * 1.1, 'rgba(0,0,0,0.25)');
   circle(ctx, x, y, r * 1.1, '#ffffff');
   const a0 = -Math.PI / 2 + Math.sin(t / 600) * 0.25;
@@ -3491,20 +3482,6 @@ export function drawChamBadge(ctx, x, y, r, hexNow, hexNext, t = 0, hexGoal = nu
     ctx.moveTo(hx + Math.cos(ta - 2.5) * r * 0.32, hy + Math.sin(ta - 2.5) * r * 0.32);
     ctx.lineTo(hx, hy);
     ctx.lineTo(hx + Math.cos(ta + 2.5) * r * 0.32, hy + Math.sin(ta + 2.5) * r * 0.32);
-    ctx.stroke();
-  }
-  if (hexGoal) {
-    const gx = x + r * 1.05, gy = y - r * 1.05, gr = r * 0.72;
-    circle(ctx, gx + gr * 0.08, gy + gr * 0.18, gr * 1.12, 'rgba(0,0,0,0.3)');
-    circle(ctx, gx, gy, gr * 1.12, '#ffffff');
-    circle(ctx, gx, gy, gr * 0.86, hexGoal);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1.2, gr * 0.3);
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(gx - gr * 0.42, gy + gr * 0.02);
-    ctx.lineTo(gx - gr * 0.1, gy + gr * 0.34);
-    ctx.lineTo(gx + gr * 0.45, gy - gr * 0.3);
     ctx.stroke();
   }
   ctx.restore();

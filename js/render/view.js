@@ -1904,10 +1904,18 @@ export class GameView {
       const code = sup[i];
       const stagger = clamp(pop * 2 - (i - first) * 0.02, 0, 1);
       const sc = pop < 1 ? 0.5 + 0.5 * easeOut(stagger) : 1;
-      const covered = code >= COVER && !isOpen;
+      const covered = (code & COVER) !== 0 && !isOpen;
       drawPallet(ctx, p.x, p.y, PALLET, code & 15, { angle: p.a, covered, symbols: this.symbols, scale: sc });
     }
     for (const sl of pads) this.drawSlotPad(ctx, sl, busySlots.has(sl), now, 'stroke');
+    // Ab v1.1.6: Blöcke, die für ein Chamäleon bestimmt sind (Bit 32, siehe main.js markChamPallets),
+    // tragen dessen Zeichen. So sieht man vorausschauend, welche Farbe es braucht.
+    for (const b of vis) {
+      if (g.used[b] || !(sup[b * COLS] & 32)) continue;
+      const p = pp.get(b * COLS), q = pp.get(b * COLS + 1);
+      if (!p || !q) continue;
+      P.drawChamBadge(ctx, (p.x + q.x) / 2, (p.y + q.y) / 2, 5.5, '#56657a', '#56657a', now);
+    }
     // Frischware (ab v1.1.0): Blatt-Plakette mit den verbleibenden Zügen
     if (g.fresh) {
       for (const b of vis) {
@@ -2230,7 +2238,7 @@ export class GameView {
       if (t.cham >= 0 && g.status !== undefined) {
         const now0 = COLORS[t.comps[0].color].hex;
         const nxt = COLORS[t.comps[0].color === t.col ? t.cham : t.col].hex;
-        P.drawChamBadge(ctx, tv.x, tv.y, Math.max(8, tv.cell * 0.42), now0, nxt, now, COLORS[t.col].hex, t.comps[0].color === t.col);
+        P.drawChamBadge(ctx, tv.x, tv.y, Math.max(8, tv.cell * 0.42), now0, nxt, now);
       }
       // Ab v1.1.0: Kaltstart, Zoll, Pendel, Panne/Abschlepper, Überbreite
       const br = Math.max(8, tv.cell * 0.42);
