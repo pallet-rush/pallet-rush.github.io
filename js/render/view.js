@@ -2230,7 +2230,7 @@ export class GameView {
       if (t.cham >= 0 && g.status !== undefined) {
         const now0 = COLORS[t.comps[0].color].hex;
         const nxt = COLORS[t.comps[0].color === t.col ? t.cham : t.col].hex;
-        P.drawChamBadge(ctx, tv.x, tv.y, Math.max(8, tv.cell * 0.42), now0, nxt, now);
+        P.drawChamBadge(ctx, tv.x, tv.y, Math.max(8, tv.cell * 0.42), now0, nxt, now, COLORS[t.col].hex, t.comps[0].color === t.col);
       }
       // Ab v1.1.0: Kaltstart, Zoll, Pendel, Panne/Abschlepper, Überbreite
       const br = Math.max(8, tv.cell * 0.42);

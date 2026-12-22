@@ -145,6 +145,8 @@ setTimeout(refit, 600);
 setTimeout(refit, 2000);
 
 let save = loadSave();
+// Ab v1.1.6 zeigt die Chamäleon-Plakette die Zielfarbe: Erklärung einmal neu zeigen
+if (save.seenTips.m_chameleon && !save.seenTips.cham116) { delete save.seenTips.m_chameleon; save.seenTips.cham116 = true; }
 setLang(save.settings.lang || detectLang());
 configureAudio(save.settings);
 
