@@ -21,6 +21,7 @@ const CORE = [
   'js/version.js',
   'js/i18n.js',
   'js/save.js',
+  'js/run.js',
   'js/audio.js',
   'js/net/live.js',
   'js/core/constants.js',

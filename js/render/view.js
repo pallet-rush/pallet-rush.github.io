@@ -327,7 +327,8 @@ export class GameView {
       let mx = 0.5;
       let my = 0.5;
       const cells = [];
-      for (const t of g.trucks) if (t.state === LOT || t.state === WAIT) for (const c of g.cells(t)) cells.push(c);
+      // ab v1.1.8 alle LKWs, auch abgefahrene: sonst springt der Hof bei jeder Neuberechnung (Zug zurück, Extra-Rampe, Drehen)
+      for (const t of g.trucks) for (const c of g.cells(t)) cells.push(c);
       for (const gt of g.gates) { const [dx, dy] = DIRS[gt.d]; cells.push([gt.x, gt.y], [gt.x - dx, gt.y - dy], [gt.x - dx * 1.6, gt.y - dy * 1.6]); }
       for (const b of g.barriers) for (const c of b.cells) cells.push(c);
       for (const l of g.lights || []) cells.push([l.x, l.y]);
@@ -488,6 +489,9 @@ export class GameView {
         this.bayOcc[r] = tv;
       }
     }
+    // Schon offene Schranken und fertig gewartete Rampen bleiben offen (ab v1.1.8)
+    game.barriers.forEach((b, i) => { if (b.open) this.barrierAnim[i] = 0; });
+    for (const m of game.level.maint || []) if (game.ramps[m.r] !== -2) this.maintAnim[m.r] = 0;
     this.lotDirty = true;
   }
 

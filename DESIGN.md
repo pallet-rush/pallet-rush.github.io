@@ -925,3 +925,17 @@ umschaltbar.
   `localStorage['palletrush.stuck']` (Diagnose). Zusätzlich prüft `main.js` jede Sekunde:
   Steht das Spiel auf „gewonnen“ ohne Siegfenster, erscheint es nach spätestens 12 s.
   Der Sieg wird nur einmal verbucht (`wonHandled`).
+- Angefangenes Level fortsetzen (ab v1.1.8, `js/run.js`): Nach jedem Zug und Joker sowie beim
+  Wechsel in den Hintergrund liegt der laufende Stand (auch der für „1 Zug zurück“, Zeit,
+  Fehltipps, Kombos, Joker-Zählung) unter `localStorage['palletrush.run']`, das Tageslevel
+  unter `palletrush.run.daily`. Der grüne Knopf heißt dann „Weiter“; auch die Levelauswahl
+  setzt dasselbe Level fort. Gelöscht bei Sieg, Niederlage und Neustart. Eine Prüfsumme der
+  Leveldaten verhindert, dass nach einem Level-Update ein alter Stand geladen wird. Nicht in
+  Duell und Koop.
+- Entscheidender Zug (ab v1.1.8): Nach einer Niederlage sucht der Solver rückwärts den letzten
+  Stand, der noch zu schaffen war, und das Fenster nennt den Zug danach („Entscheidend war
+  Zug 15 von 16“). „Ansehen“ zeigt den Hof davor mit dem gefahrenen LKW markiert, verrät aber
+  nicht den richtigen Zug. Ohne eindeutiges Ergebnis, bei Zeitablauf und bei zu vielen
+  Fehltipps erscheint nichts.
+- Hofposition (ab v1.1.8): wird aus allen LKWs des Levels berechnet, auch aus abgefahrenen.
+  Vorher sprang der Hof bei „1 Zug zurück“, Extra-Rampe und beim Drehen des Handys.

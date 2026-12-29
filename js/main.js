@@ -14,6 +14,7 @@ import { t, setLang, detectLang, applyTexts, getLang } from './i18n.js';
 import { sfx, vibrate, unlockAudio, configureAudio, suspendAudio } from './audio.js';
 import { LiveLink, newCode, validCode } from './net/live.js';
 import { startMenuLife } from './menu-life.js';
+import { levelSig, packGame, unpackGame, storeRun, clearRun, loadRun } from './run.js';
 
 // Bonus-Items: Freischalt-Level und Münzpreis (siehe DESIGN.md).
 export const BOOSTERS = [
@@ -168,6 +169,7 @@ let warnOn = false;
 let pending = false; // Bonus wartet auf Ende der Animationen
 let wonHandled = false; // Sieg schon gemeldet (gegen doppelte Belohnung)
 let undoSnap = null;    // Spielstand vor dem letzten Zug (Joker „1 Zug zurück“)
+let hist = [];           // Spielstände vor jedem Zug (Analyse nach einer Niederlage)
 let selecting = null; // 'crane' | 'forklift'
 let attempt = 1;      // Versuch im aktuellen Level (für Sterne)
 let usedBoosters = 0; // eingesetzte Boni im aktuellen Versuch (Erfolg „ohne Bonus“)
@@ -182,6 +184,7 @@ let coop = null;
 
 // ---------- Menü ----------
 function showMenu() {
+  saveRun();
   if (game) fadeScreen();
   stopLevelTimer();
   game = null;
@@ -202,7 +205,9 @@ function showMenu() {
 function refreshMenu() {
   applyTexts();
   $('#menu-coins').textContent = save.coins;
-  $('#play-level').textContent = `${t('level')} ${Math.min(save.level, LEVELS.length)}`;
+  const nextLv = Math.min(save.level, LEVELS.length);
+  $('#play-level').textContent = `${t('level')} ${nextLv}`;
+  $('.play-label').textContent = t(runFor(nextLv) ? 'goOn' : 'play');
   $('#version').textContent = 'v' + VERSION;
   refreshWheelBadge();
   refreshQuizBadge();
@@ -211,8 +216,32 @@ function refreshMenu() {
   menuDaytime();
 }
 
+// ---------- Angefangenes Level fortsetzen (ab v1.1.8) ----------
+// Nach jedem Zug und jedem Joker gesichert, nach Sieg, Niederlage oder Neustart gelöscht.
+// Nicht in Duell und Koop.
+function saveRun() {
+  if (!game || duel || coop) return;
+  const kind = dailyRun ? 'daily' : 'level';
+  if (game.status !== 'playing') { clearRun(kind); return; }
+  if (!game.moves && !usedBoosters) return;
+  tickPlayClock();
+  storeRun(kind, {
+    n: levelNo, sig: levelSig(game.level), g: packGame(game), undo: undoSnap && packGame(undoSnap),
+    attempt, usedBoosters, ms: playClock?.ms || 0, left: lvTimer?.left, miss: lvMiss?.left, combos: view.comboCount || 0,
+  });
+}
+// Passender gesicherter Stand für Level n (oder das Tageslevel), sonst null
+function runFor(n, lv = null) {
+  const run = loadRun(lv ? 'daily' : 'level');
+  const cur = lv || LEVELS[n - 1];
+  return run && cur && run.n === n && run.g && run.sig === levelSig(cur) ? run : null;
+}
+const playLevel = (n) => startLevel(n, null, runFor(n));
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); });
+window.addEventListener('pagehide', () => saveRun());
+
 // ---------- Level ----------
-function startLevel(n, lvObj = null) {
+function startLevel(n, lvObj = null, run = null) {
   if (!lvObj) dailyRun = null;
   hideModal();
   hideToast();
@@ -225,11 +254,23 @@ function startLevel(n, lvObj = null) {
   usedBoosters = 0;
   levelNo = n;
   game = new Game(lvObj || LEVELS[n - 1]);
-  markChamPallets(game);
-  playClock = { ms: 0, last: 0, started: false };
+  undoSnap = null;
+  if (run) {
+    try {
+      undoSnap = run.undo ? unpackGame(new Game(game.level), run.undo) : null;
+      unpackGame(game, run.g);
+      attempt = run.attempt || 1;
+      usedBoosters = run.usedBoosters || 0;
+    } catch { run = null; undoSnap = null; game = new Game(game.level); }
+  }
+  if (!run) {
+    markChamPallets(game);
+    if (!duel && !coop && loadRun(dailyRun ? 'daily' : 'level')?.n === n) clearRun(dailyRun ? 'daily' : 'level');
+  }
+  playClock = { ms: run?.ms || 0, last: 0, started: false };
   pending = false;
   wonHandled = false;
-  undoSnap = null;
+  hist = [];
   setSelecting(null);
   $('#menu').classList.add('hidden');
   $('#hud').classList.remove('hidden');
@@ -240,21 +281,28 @@ function startLevel(n, lvObj = null) {
   if (duel && !(duel.live && duel.t0)) resetDuelClock();
   setupLevelTimer();
   setupMiss();
+  if (run && lvTimer && run.left > 0) lvTimer.left = run.left;
+  if (run && lvMiss && run.miss >= 0) { lvMiss.left = run.miss; $('#hud-time').textContent = String(run.miss); }
   setHudLevel();
   updateHudStars();
   updateCoins();
   refreshBoosters();
   measureInsets();
-  view.setGame(game, { symbols: save.settings.symbols });
+  if (run) {
+    view.symbols = save.settings.symbols;
+    view.restore(game);
+    view.comboCount = run.combos || 0;
+  } else view.setGame(game, { symbols: save.settings.symbols });
   updateGuide();
   warnOn = false;
   $('#warn').classList.add('hidden');
-  save.stats.played++;
+  if (!run) save.stats.played++;
   writeSave(save);
   hintShown = false;
   updateProgress();
   if (coop) { setupCoopLevel(); return; }
   if (duel?.live) return;
+  if (run) toast(fill(t('goOnToast'), { n: game.moves }), 2200);
   if (dailyRun) { showBanner(n); return; }
   showIntros(n);
 }
@@ -414,6 +462,7 @@ function handleTap(id) {
   const res = game.tap(id);
   if (res.ok) {
     undoSnap = snap;
+    if (snap) hist.push({ g: snap, id });
     if (duel && !duel.t0) startDuelClock();
     if (lvTimer && !lvTimer.started) lvTimer.started = true;
     if (playClock && !playClock.started) { playClock.started = true; playClock.last = performance.now(); }
@@ -424,6 +473,7 @@ function handleTap(id) {
     view.play(res.events);
     updateWarn();
     refreshBoosters();
+    saveRun();
     return;
   }
   tapFeedback(id, res);
@@ -614,6 +664,13 @@ function handleLost(reason) {
   sfx.lose();
   vibrate(60);
   stopLevelTimer();
+  saveRun(); // löscht den gesicherten Stand
+  showLost(reason);
+}
+
+// Niederlage-Fenster; nach dem Ansehen des entscheidenden Zugs kommt es erneut
+function showLost(reason, why = null) {
+  const lostGame = game;
   const text = reason === 'rush' ? t('lostRush') : reason === 'stuck' ? t('lostStuck') : reason === 'cool' ? t('lostCool') : reason === 'fresh' ? t('lostFresh') : reason === 'time' ? t('lostTime') : reason === 'miss' ? t('lostMiss') : t('lostText');
   // Weiterspielen mit Extra-Rampe: nur wenn alle Rampen voll waren und die Extra-Rampe noch frei ist
   const actions = [];
@@ -647,8 +704,58 @@ function handleLost(reason) {
   showDialog({
     title: canContinue ? t('continueTitle') : reason === 'rush' || reason === 'time' ? t('lostRushTitle') : reason === 'cool' ? t('lostCoolTitle') : reason === 'fresh' ? t('lostFreshTitle') : reason === 'miss' ? t('lostMissTitle') : t('lost'),
     cls: 'lose',
-    html: `<img class="result-art lose" src="assets/lose.png" alt=""><p>${text}</p>${canContinue ? `<p class="cont-text">${t('continueText')}</p>` : ''}`,
+    html: `<img class="result-art lose" src="assets/lose.png" alt=""><p>${text}</p>${canContinue ? `<p class="cont-text">${t('continueText')}</p>` : ''}<div class="why" hidden></div>`,
     actions,
+  });
+  if (reason === 'time' || reason === 'miss') return;
+  const fillWhy = (w) => {
+    const el = $('#modal-panel .why');
+    if (!w || !el || game !== lostGame || game.status !== 'lost') return;
+    el.innerHTML = `<span>${fill(t(w.last ? 'whyLast' : 'whyMove'), { n: w.move, m: game.moves })}</span><button class="why-btn">${t('whyShow')}</button>`;
+    el.querySelector('button').onclick = () => reviewMove(reason, w);
+    el.hidden = false;
+  };
+  if (why) fillWhy(why); else findMistake(hist.slice()).then(fillWhy);
+}
+
+// Welcher Zug hat das Level entschieden (ab v1.1.8)? Rückwärts der letzte Stand, der laut
+// Solver noch zu schaffen war. Nur eindeutige Ergebnisse; im Zweifel wird nichts gezeigt.
+async function findMistake(h) {
+  const t0 = performance.now();
+  for (let i = h.length - 1; i >= 0; i--) {
+    await new Promise((r) => setTimeout(r, 0));
+    if (performance.now() - t0 > 6000) return null;
+    const r = solve(h[i].g, { maxNodes: 4000, fromGame: true });
+    if (r.limit) return null;
+    if (!r.solvable) continue;
+    // Lag es an einem Joker nach diesem Zug? Dann keinen Zug beschuldigen.
+    if (usedBoosters && i < h.length - 1) {
+      const c = h[i].g.clone();
+      c.tap(h[i].id);
+      const r2 = solve(c, { maxNodes: 4000, fromGame: true });
+      if (r2.solvable || r2.limit) return null;
+    }
+    return { g: h[i].g, id: h[i].id, move: h[i].g.moves + 1, last: i === h.length - 1 };
+  }
+  return null;
+}
+
+// Stand vor dem entscheidenden Zug zeigen, der gefahrene LKW ist markiert
+function reviewMove(reason, w) {
+  view.restore(w.g.clone());
+  view.setSpot({ id: w.id, dim: true });
+  const sp = view.spotScreen();
+  showDialog({
+    title: fill(t('whyTitle'), { n: w.move }),
+    text: t('whyText'),
+    cls: 'coach ' + (sp && sp.y > window.innerHeight * 0.5 ? 'coach-top' : 'coach-bottom'),
+    actions: [{ label: t('back'), cls: 'primary', fn: () => {
+      view.setSpot(null);
+      const combos = view.comboCount;
+      view.restore(game);
+      view.comboCount = combos;
+      showLost(reason, w);
+    } }],
   });
 }
 
@@ -845,6 +952,7 @@ function consume(key, ev) {
   if (key === 'ramp') measureInsets();
   updateWarn();
   refreshBoosters();
+  saveRun();
 }
 
 // Joker „1 Zug zurück“ (ab v1.1.5): Spielstand vor dem letzten Zug wiederherstellen,
@@ -869,8 +977,11 @@ function doUndo() {
   if (!game || !undoSnap) return;
   Object.assign(game, undoSnap);
   undoSnap = null;
+  hist.pop();
   game.status = 'playing';
+  const combos = view.comboCount;
   view.restore(game);
+  view.comboCount = combos;
   measureInsets();
   consume('undo', []);
   updateGuide();
@@ -1057,7 +1168,7 @@ function showLevels() {
   html += `<div class="diff-legend"><span><i class="lv-diff hard"></i>${t('hard')}</span><span><i class="lv-diff vhard"></i>${t('vhard')}</span><span><span class="coin small"></span>${t('hardBonus')}</span></div><p class="quiz-info">${t('starsLegend')}</p>`;
   showDialog({ title: t('levels'), cls: 'levels map', html, actions: [{ label: t('back'), fn: hideModal }] });
   $('#modal-panel').querySelectorAll('[data-l]').forEach((b) => {
-    b.onclick = () => { unlockAudio(); goFullscreen(); endDuel(); startLevel(+b.dataset.l); };
+    b.onclick = () => { unlockAudio(); goFullscreen(); endDuel(); playLevel(+b.dataset.l); };
   });
   const cur = $('#modal-panel').querySelector('.wnode.current') || $('#modal-panel').querySelector('.wmap-here')?.parentElement;
   if (cur) cur.scrollIntoView({ block: 'center' });
@@ -1081,7 +1192,7 @@ function showLevelsGrid() {
   html += `<div class="diff-legend"><span><i class="lv-diff hard"></i>${t('hard')}</span><span><i class="lv-diff vhard"></i>${t('vhard')}</span><span><span class="coin small"></span>${t('hardBonus')}</span></div>`;
   showDialog({ title: t('levels'), cls: 'levels', html, actions: [{ label: t('back'), fn: hideModal }] });
   $('#modal-panel').querySelectorAll('[data-l]').forEach((b) => {
-    b.onclick = () => { unlockAudio(); goFullscreen(); endDuel(); startLevel(+b.dataset.l); };
+    b.onclick = () => { unlockAudio(); goFullscreen(); endDuel(); playLevel(+b.dataset.l); };
   });
   const cur = $('#modal-panel').querySelector('.current');
   if (cur) cur.scrollIntoView({ block: 'center' });
@@ -1248,15 +1359,15 @@ function showDailyLv() {
     cls: 'daily-dlg',
     html: `${calHtml()}<p>${done ? t('dailyLvDone') : t('dailyLvText')}</p>${done ? '' : `<div class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')} <span class="coin small"></span>+${DAILY_LV_COINS}</div>`}<p class="quiz-info">${fill(t('dailyLvStats'), { n: save.dailyLv.won })}</p>`,
     actions: [
-      { label: done ? t('dailyLvAgain') : t('dailyLvStart'), cls: done ? '' : 'primary pulse', fn: () => { unlockAudio(); goFullscreen(); endDuel(); startDaily(); } },
+      { label: done ? t('dailyLvAgain') : t('dailyLvStart'), cls: done ? '' : 'primary pulse', fn: () => { unlockAudio(); goFullscreen(); endDuel(); startDaily(true); } },
       { label: t('close'), cls: 'quiet', fn: hideModal },
     ],
   });
 }
-async function startDaily() {
+async function startDaily(goOn = false) {
   const d = await dailyLevel();
   dailyRun = d;
-  startLevel(d.src, d.lv);
+  startLevel(d.src, d.lv, goOn === true ? runFor(d.src, d.lv) : null);
 }
 function dailyWon(ms) {
   const first = !dailyLvDone();
@@ -1283,7 +1394,7 @@ function dailyWon(ms) {
     html: `${winConfetti()}${winStarsHtml(stars)}<img class="result-art" src="assets/win.png" alt="">${timeLine(ms, stars, lims, false)}${first ? `<div class="reward"><span class="coin"></span><span class="reward-num">+0</span></div><div class="ticket-gain"><span class="ticket"></span>+1 ${t('ticketWord')}</div>` : ''}`,
     actions: [
       { label: t('menu'), cls: 'primary', fn: showMenu },
-      { label: t('dailyLvAgain'), fn: startDaily },
+      { label: t('dailyLvAgain'), fn: () => startDaily() },
     ],
   });
   if (first) {
@@ -1420,6 +1531,7 @@ function askImport(data, back) {
     actions: [
       { label: t('saveReplace'), cls: 'primary', fn: () => {
         try { localStorage.setItem('palletrush.save.before-import.' + Date.now(), JSON.stringify(save)); } catch {}
+        clearRun('level'); clearRun('daily');
         writeSave(data);
         toast(t('saveDone'));
         setTimeout(() => location.reload(), 600);
@@ -1493,7 +1605,7 @@ function menuDaytime() {
 }
 
 // ---------- Verkabelung ----------
-$('#btn-play').onclick = () => { unlockAudio(); goFullscreen(); endDuel(); startLevel(Math.min(save.level, LEVELS.length)); };
+$('#btn-play').onclick = () => { unlockAudio(); goFullscreen(); endDuel(); playLevel(Math.min(save.level, LEVELS.length)); };
 $('#btn-duel').onclick = () => { unlockAudio(); showDuelMenu(); };
 $('#btn-levels').onclick = () => { unlockAudio(); showLevels(); };
 $('#btn-settings').onclick = () => { unlockAudio(); showSettings(); };
