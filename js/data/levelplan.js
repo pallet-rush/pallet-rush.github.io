@@ -331,16 +331,30 @@ LEVEL_PLAN.length = 2000;
 
 // ---------- Abschlusslevel ----------
 // Das letzte Level jeder Welt (alle 20 Level) ist das schwerste der Welt: die häufigsten
-// Mechaniken der Welt (die neueste immer dabei; bis 100 höchstens 2, bis 500 drei, dann vier).
+// Mechaniken der Welt (die neueste immer dabei; ab v1.1.4 bis 100 höchstens 3, bis 500 vier, dann fünf;
+// vorher 2/3/4). Danach die am längsten nicht mehr gesehenen aus früheren Kapiteln.
+// Ab v1.1.6: Diese Abschlusslevel haben eine Mechanik weniger. Mit voller Zahl fand der
+// Generator dort keine Variante, die so schwer ist wie das schwerste Level der Welt.
+const FINAL_FEWER = new Set([120, 220, 240, 280, 340, 480, 540, 600, 740, 780, 800, 900, 1020, 1120, 1160, 1260, 1340, 1680, 1780, 1900, 1960]);
+// v1.1.9: 360, 580, 620, 780, 1040, 1520, 1540, 1800 und 1860 stehen noch in der alten Fassung
+// (vor v1.1.4) in levels.js: Die neue hätte dort mindestens zwei Fallen weniger.
+const finalUsed = {};
 for (let n = 20; n <= LEVEL_PLAN.length; n += 20) {
   const cnt = {};
   for (let i = n - 19; i <= n; i++) for (const m of [].concat(LEVEL_PLAN[i - 1].require || [])) if (m) cnt[m] = (cnt[m] || 0) + 1;
-  const max = n <= 100 ? 2 : n <= 500 ? 3 : 4;
+  const max = n <= 100 ? 3 : n <= 500 ? 4 : 5;
   const newest = MECH_SCHEDULE.filter(([at]) => at <= n).pop();
   const sorted = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || MECH_ORDER.indexOf(b) - MECH_ORDER.indexOf(a));
   const list = [];
-  if (newest && cnt[newest[1]]) list.push(newest[1]);
-  for (const m of sorted) { if (list.length >= max) break; if (!list.includes(m) && !clash(list, m, null)) list.push(m); }
+  if (newest) list.push(newest[1]);
+  // zwei häufige der Welt, dann ältere Mechaniken, die lange in keinem Abschlusslevel waren
+  for (const m of sorted) { if (list.length >= Math.min(max, 3)) break; if (!list.includes(m) && !clash(list, m, null)) list.push(m); }
+  const older = MECH_ORDER.filter((m) => MECH_SCHEDULE.find(([, k]) => k === m)[0] <= n && !list.includes(m))
+    .sort((a, b) => (finalUsed[a] || 0) - (finalUsed[b] || 0) || MECH_ORDER.indexOf(a) - MECH_ORDER.indexOf(b));
+  for (const m of older) { if (list.length >= max) break; if (!clash(list, m, null)) list.push(m); }
+  for (const m of list) finalUsed[m] = n;
+  // Weglassen erst nach dem Merken, damit sich die Abfolge der übrigen Abschlusslevel nicht verschiebt
+  if (FINAL_FEWER.has(n) && list.length > 1) list.pop();
   const old = LEVEL_PLAN[n - 1];
   const w = Math.floor((n - 1) / 10);
   const p = n <= 20 ? { ...old, mix: { ...old.mix } } : w <= 9 ? earlyBase(w, 9) : lateBase(w, 9);
@@ -382,8 +396,9 @@ export function relaxPlan(p, stage) {
     q.density = Math.max(0.66, (q.density || 0.7) - 0.04);
     q.human = (q.human ?? 0.2) + 0.05;
     q.chunk = [1, Math.max(4, (q.chunk || [1, 4])[1])];
+    // Abschlusslevel behalten alle Mechaniken (ab v1.1.4)
     const req = [].concat(q.require || []);
-    for (const m of req.slice(2)) removeMech(q, m);
+    if (!q.final) for (const m of req.slice(2)) removeMech(q, m);
   }
   return q;
 }

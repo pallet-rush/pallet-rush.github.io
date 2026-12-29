@@ -137,8 +137,8 @@ mehr als das Maximum der normalen, 2 LKWs mehr, dichter, längere LKWs, der simu
 Spieler darf nur 85 % so oft gewinnen wie im schwersten normalen Level. Sehr schwer
 legt auf „schwer“ noch einmal dasselbe drauf (Fallen-Obergrenze 8 bis Level 100,
 sonst 9). Abschlusslevel (alle 20) sind sehr schwer plus eine Falle mehr; sie nehmen
-die neueste und die häufigsten Mechaniken der Welt (bis 100 zwei, bis 500 drei, danach
-vier). Die Grundkurve steigt weiter mit dem Kapitel (ab 1001 alle 100 Level eine Stufe).
+die neueste, zwei häufige der Welt und ältere Mechaniken (bis 100 drei, bis 500 vier, danach
+fünf; Ausnahmen siehe „Abschlusslevel“). Die Grundkurve steigt weiter mit dem Kapitel (ab 1001 alle 100 Level eine Stufe).
 
 Schafft der Generator ein Level nicht, nimmt `relaxPlan` Stufe 1–3 (ab Level 11 erlaubt;
 Stufe 3 behält nur die ersten zwei Mechaniken).
@@ -283,13 +283,23 @@ Geröll) und Frühling. Banner per `tools/tintbanners.py` aus w1–w10 getönt.
 
 **Abschlusslevel (ab v1.0.0):** Das letzte Level jeder Welt (20, 40, … 2000) ist das
 Abschlusslevel – das schwerste der Welt. Es enthält die Mechaniken, die in der Welt
-vorkamen (die häufigsten zuerst; bis Level 300 höchstens drei, danach vier), mindestens
+vorkamen, und ältere aus früheren Kapiteln (Anzahl siehe v1.1.9 unten), mindestens
 so viele Fallen und LKWs wie das schwerste andere Level der Welt und eine Falle mehr
 (ab Level 101). Erst wer es schafft, kommt in die nächste Welt (das galt durch den
 linearen Fortschritt schon, jetzt ist es sichtbar): goldener Knoten mit Zielflagge auf
 der Levelkarte, Banner „🏁 Abschlusslevel“, beim ersten Mal ein Erklärfenster (Level 20),
 gesperrte Welten sind grau mit „🔒 Schaffe das Abschlusslevel von Welt N“.
 Die 50 Abschlusslevel der Welten 1–50 wurden dafür neu erzeugt.
+
+**Abschlusslevel mit vielen Mechaniken (ab v1.1.9):** 91 der 100 wurden neu erzeugt. Jedes
+enthält die neueste Mechanik des Kapitels plus ältere, die lange nicht dran waren: bis Level
+100 drei, bis 500 vier, danach fünf. 20 davon haben eine weniger (`FINAL_FEWER` in
+levelplan.js), weil der Generator mit voller Zahl nichts Schweres fand. Der Jagd-Modus
+(`levelgen.html?auto=1&only=hunt`) suchte bis zu 15 Minuten je Level nach einer schwereren
+Variante. 360, 580, 620, 780, 1040, 1520, 1540, 1800 und 1860 behielten ihre alte Fassung,
+weil die neue mindestens zwei Fallen weniger hätte. 72 der 100 sind nach Messwert (Fallen × 10
++ LKWs) mindestens so schwer wie das schwerste andere Level ihrer Welt; die übrigen 28 haben
+mehr Mechaniken gleichzeitig, aber etwas weniger Fallen.
 
 Ab v0.7.0 sind die Level ab 11 schwerer: mehr LKWs, der simulierte Spieler darf
 seltener gewinnen (Boss-Level höchstens 7 %), und Level 4 und 8 jedes Zehner-Abschnitts

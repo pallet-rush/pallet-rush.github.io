@@ -4,3 +4,8 @@ __pycache__/
 *.pyc
 .claude/
 js/data/genprogress.js
+js/data/genfinal.js
+js/data/gensorted.js
+js/data/genhunt.js
+js/data/finaltargets.js
+js/data/genkeep.js

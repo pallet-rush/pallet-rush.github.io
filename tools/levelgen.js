@@ -164,17 +164,17 @@ window.lg = { generate, generateParallel, save, check };
 // js/data/genprogress.js (reines JSON) und setzt nach einem Abbruch dort wieder an.
 // Durchgang 1 normal, Durchgang 2 wiederholt Fehlschläge mit mehr Versuchen.
 // Am Ende werden alle Level nach js/data/levels.js gespeichert.
-async function autoRun(workers) {
+async function autoRun(workers, only = null, file = 'genprogress.js') {
   let prog = { done: {}, stats: {}, failed: [], pass: 1, status: 'running' };
   try {
-    const r = await fetch('/js/data/genprogress.js?t=' + Date.now());
+    const r = await fetch('/js/data/' + file + '?t=' + Date.now());
     if (r.ok) prog = JSON.parse(await r.text());
   } catch { /* neu anfangen */ }
   let dirty = 0;
   const flush = async () => {
     dirty = 0;
     prog.updated = new Date().toISOString();
-    try { await fetch('/__save?file=genprogress.js', { method: 'POST', body: JSON.stringify(prog) }); } catch { /* nächster Versuch */ }
+    try { await fetch('/__save?file=' + file, { method: 'POST', body: JSON.stringify(prog) }); } catch { /* nächster Versuch */ }
   };
   window.onGenDone = (i, res, ms) => {
     const n = i + 1;
@@ -183,21 +183,28 @@ async function autoRun(workers) {
       prog.stats[n] = { ...res.stats, n: res.level.trucks.length, ms, pass: prog.pass };
       prog.failed = prog.failed.filter((x) => x !== n);
     } else if (!prog.failed.includes(n)) prog.failed.push(n);
-    prog.progress = `${Object.keys(prog.done).length}/${LEVEL_PLAN.length}`;
+    prog.progress = `${Object.keys(prog.done).length}/${only ? only.length : LEVEL_PLAN.length}`;
     if (++dirty >= 10) flush();
   };
   levels = [];
   const N = LEVEL_PLAN.length;
   while (prog.pass <= 2) {
     const todo = [];
-    for (let n = 1; n <= N; n++) if (!prog.done[n] && (prog.pass === 2 || !prog.failed.includes(n))) todo.push(n);
+    for (let n = 1; n <= N; n++) if ((!only || only.includes(n)) && !prog.done[n] && (prog.pass === 2 || !prog.failed.includes(n))) todo.push(n);
     if (todo.length) {
       if (prog.pass === 1) await generateParallel(todo, 0, workers);
-      else await generateParallel(todo, 0, workers, 1200, 3);
+      else await generateParallel(todo, 0, workers, only ? 3000 : 1200, 3);
     }
     await flush();
     if (prog.pass === 1) prog.pass = 2;
     else break;
+  }
+  if (only) {
+    // Teilmenge: nur Fortschrittsdatei, levels.js wird extern zusammengeführt
+    prog.status = only.every((n) => prog.done[n]) ? 'saved' : 'incomplete';
+    await flush();
+    window.autoStatus = prog.status;
+    return;
   }
   levels = Array.from({ length: N }, (_, k) => prog.done[k + 1]);
   if (levels.every(Boolean)) {
@@ -207,5 +214,54 @@ async function autoRun(workers) {
   await flush();
   window.autoStatus = prog.status;
 }
+// levelgen.html?auto=1&only=hunt&w=3: Abschlusslevel nachschärfen. Liest js/data/finaltargets.js
+// ({n: {target, targetTraps, base}}), sucht je Level bis budget ms nach einer schwereren
+// Variante und schreibt nur Verbesserungen nach js/data/genhunt.js (fortsetzbar).
+async function autoHunt(workers, budget) {
+  const targets = JSON.parse(await (await fetch('/js/data/finaltargets.js?t=' + Date.now())).text());
+  let prog = { done: {}, stats: {}, tried: [], status: 'running' };
+  try {
+    const r = await fetch('/js/data/genhunt.js?t=' + Date.now());
+    if (r.ok) prog = JSON.parse(await r.text());
+  } catch { /* neu */ }
+  const todo = Object.keys(targets).map(Number).filter((n) => !prog.tried.includes(n)).sort((a, b) => a - b);
+  const total = Object.keys(targets).length;
+  const flush = async () => {
+    prog.updated = new Date().toISOString();
+    prog.progress = `${prog.tried.length}/${total}`;
+    try { await fetch('/__save?file=genhunt.js', { method: 'POST', body: JSON.stringify(prog) }); } catch { /* weiter */ }
+  };
+  const run = () => new Promise((resolve) => {
+    const wk = new Worker(new URL('./levelgen-worker.js', import.meta.url), { type: 'module' });
+    const next = () => {
+      const n = todo.shift();
+      if (n === undefined) { wk.terminate(); resolve(); return; }
+      wk.postMessage({ i: n - 1, hunt: { ...targets[n], budget } });
+    };
+    wk.onmessage = async ({ data: { i, res, ms } }) => {
+      const n = i + 1;
+      prog.tried.push(n);
+      if (res && res.stats.hunt.score > targets[n].base) {
+        prog.done[n] = { id: n, ...res.level };
+        prog.stats[n] = { ...res.stats, n: res.level.trucks.length, ms };
+      } else prog.stats[n] = { miss: res ? res.stats.hunt : null, ms };
+      await flush();
+      next();
+    };
+    wk.onerror = (e) => { prog.error = e.message; wk.terminate(); resolve(); };
+    next();
+  });
+  await Promise.all(Array.from({ length: Math.min(workers, todo.length) }, run));
+  prog.status = 'saved';
+  await flush();
+  window.autoStatus = prog.status;
+}
+
 const qs = new URLSearchParams(location.search);
-if (qs.get('auto')) autoRun(+(qs.get('w') || 2));
+if (qs.get('auto') && qs.get('only') === 'hunt') autoHunt(+(qs.get('w') || 2), +(qs.get('b') || 480000));
+else
+// &only=final: nur die Abschlusslevel (alle 20), Fortschritt in genfinal.js
+if (qs.get('auto')) {
+  const fin = qs.get('only') === 'final';
+  autoRun(+(qs.get('w') || 2), fin ? Array.from({ length: LEVEL_PLAN.length / 20 }, (_, k) => (k + 1) * 20) : null, fin ? 'genfinal.js' : 'genprogress.js');
+}
